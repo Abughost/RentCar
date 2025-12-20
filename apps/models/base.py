@@ -16,7 +16,7 @@ class UUIDBaseModel(Model):
                    default=uuid.uuid4(),
                    editable=False)
 
-    class Meta:
+    class Meta:D
         abstract = True
 
 
