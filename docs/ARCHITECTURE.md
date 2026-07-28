@@ -253,6 +253,12 @@ need `django-modeltranslation` or per-language fields.
 
 Worth stating plainly, since a reader may expect them:
 
+- **No frontend.** This repository is the API and the operator admin, nothing else. There is no
+  project-level `templates/` directory, no `static/` source directory, no JS build and no
+  server-rendered customer-facing page. The storefront is a separate codebase and consumes
+  `/en/api/v1/…`. `APP_DIRS` templates and `staticfiles` remain enabled because the Django admin,
+  Jazzmin, CKEditor and Swagger UI need them — see
+  [CONFIGURATION.md § Templates and frontend assets](CONFIGURATION.md#templates-and-frontend-assets).
 - **No task queue.** No Celery, no background workers. Email is sent synchronously inside the
   request.
 - **No SMS gateway.** Phone codes are printed to the console.

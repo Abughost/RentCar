@@ -124,7 +124,6 @@ RentCar/
 ├── env/                   # .env / .env.example
 ├── docs/                  # 📚 the documentation package
 ├── media/                 # local media root (dev)
-├── templates/             # admin template overrides
 ├── docker-compose.yaml
 ├── Dockerfile
 └── Makefile

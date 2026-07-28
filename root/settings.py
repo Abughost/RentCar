@@ -46,10 +46,12 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = 'root.urls'
 
+# Backend-only project: no project-level template directory. APP_DIRS is still required so that
+# django.contrib.admin, jazzmin, ckeditor_5 and drf-spectacular can load their own templates.
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [BASE_DIR / 'templates'],
+        'DIRS': [],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -162,7 +164,6 @@ SIMPLE_JWT = {
 }
 
 SPECTACULAR_SETTINGS = {
-    'SWAGGER_UI_CUSTOMIZE_CSS': '/static/css/swagger_dark.css',
     'TITLE': 'Your Project API',
     'DESCRIPTION': 'Your project description',
     'VERSION': '1.0.0',

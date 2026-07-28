@@ -186,13 +186,15 @@ SPECTACULAR_SETTINGS = {
     'SERVE_INCLUDE_SCHEMA': False,
     'COMPONENT_SPLIT_REQUEST': True,
     'SWAGGER_UI_SETTINGS': {'defaultModelsExpandDepth': -1},
-    'SWAGGER_UI_CUSTOMIZE_CSS': '/static/css/swagger_dark.css',
 }
 ```
 
 ⚠️ `TITLE` and `DESCRIPTION` are still the placeholders; set them to something real, since they are
-the first thing an API consumer sees. `swagger_dark.css` is referenced but not present in the
-repository — the page falls back to the default theme.
+the first thing an API consumer sees.
+
+`SWAGGER_UI_CUSTOMIZE_CSS` used to point at `/static/css/swagger_dark.css`, a file that was never in
+the repository. It was removed when the project-level frontend assets were stripped — see
+[§ Templates and frontend assets](#templates-and-frontend-assets).
 
 ### Internationalisation
 
@@ -221,6 +223,42 @@ prefixes are mandatory on every URL. The `locale/` directory does not exist yet 
 `root/urls.py` appends `static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)`
 unconditionally — fine while `DEBUG=True`, ineffective in production, where a real web server or the
 object store must serve media.
+
+`STATIC_ROOT` is a `collectstatic` output directory, not a source directory — the repository has no
+`static/` folder to serve from. See below.
+
+### Templates and frontend assets
+
+**This project is backend-only.** The customer-facing site is a separate codebase; nothing here
+renders a page for an end user.
+
+```python
+TEMPLATES = [{'BACKEND': '…DjangoTemplates', 'DIRS': [], 'APP_DIRS': True, …}]
+```
+
+`DIRS` is empty: there is no project-level `templates/` directory and none should be added. A
+template committed here is a sign that frontend work has leaked into the backend repository.
+
+`APP_DIRS` stays `True` — it is load-bearing. Four installed applications ship their own templates
+and stop working without it:
+
+| App | Renders |
+|---|---|
+| `django.contrib.admin` | The entire admin |
+| `jazzmin` | The admin theme that overrides it |
+| `django_ckeditor_5` | The rich-text widget in the admin |
+| `drf_spectacular` | The Swagger UI page at `/en/` |
+
+For the same reason `django.contrib.staticfiles`, `sessions` and `messages` stay installed, and
+`STATIC_URL`/`STATIC_ROOT` stay configured. They serve the admin and Swagger — the project's own
+operator tooling — not a public frontend. Removing them breaks both.
+
+**The one remaining frontend dependency** is in `apps/admin/admin.py`: `CarImageModelAdmin.Media`
+pulls Dropzone 5.9.3 from cdnjs and references `css/custom_uploader.css` and `custom_uploader.js`,
+neither of which exists in the repository, so both 404 today. It backs the drag-and-drop car-image
+uploader in the admin (`TODO` item 19). It is admin tooling rather than frontend, so it was kept —
+but the CDN links make the admin depend on a third-party host at page load, and the two missing
+files should either be written into a `static/` source directory or dropped from the `Media` class.
 
 ### Cache
 
