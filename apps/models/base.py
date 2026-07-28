@@ -13,10 +13,10 @@ class GenRandomUUID(Func):
 class UUIDBaseModel(Model):
     id = UUIDField(primary_key=True,
                    db_default=GenRandomUUID(),
-                   default=uuid.uuid4(),
+                   default=uuid.uuid4,
                    editable=False)
 
-    class Meta:D
+    class Meta:
         abstract = True
 
 

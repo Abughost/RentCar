@@ -10,7 +10,7 @@ How to get RentCar running on your machine — with Docker, or natively with `uv
 |---|---|---|
 | [Docker](https://docs.docker.com/get-docker/) + Compose | v2 | The containerised path |
 | [Python](https://www.python.org/) | 3.12 or newer | The native path |
-| [uv](https://docs.astral.sh/uv/getting-started/installation/) | latest | Dependency management (the project ships a `uv.lock`) |
+| [uv](https://docs.astral.sh/uv/getting-started/install<br/>ation/) | latest | Dependency management (the project ships a `uv.lock`) |
 | PostgreSQL | 14+ | Database (native path only) |
 | Redis | 6+ | Cache and one-time codes (native path only) |
 | MinIO | latest | Media storage (native path only) |

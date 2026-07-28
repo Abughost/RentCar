@@ -9,10 +9,11 @@ compile_msg:
 	python3 manage.py compilemessages -i .venv
 
 dbshell:
-	docker exec -itu postgres pg psql -d rent_car
+	docker compose exec postgres_service psql -U postgres -d rent_car
 
+# "user" seeds the author that cars.json references; without it the load fails on a foreign key.
 loaddata:
-	python3 manage.py loaddata carbrand carcategory carcolor carfeature carprice cars feature
+	python3 manage.py loaddata user carbrand carcategory carcolor feature carfeature cars carprice
 
 PHONE := $(word 2, $(MAKECMDGOALS))
 
