@@ -1,0 +1,19 @@
+[
+{
+    "model": "apps.user",
+    "pk": "5bc76fd0-e639-419e-9b88-29e4938e43b4",
+    "fields": {
+        "password": "!seed-user-has-no-usable-password",
+        "last_login": null,
+        "is_superuser": false,
+        "first_name": "Seed",
+        "last_name": "Data",
+        "is_staff": true,
+        "is_active": true,
+        "date_joined": "2025-10-18T16:00:00Z",
+        "role": "admin",
+        "contact": "900000000",
+        "is_registered": false
+    }
+}
+]
