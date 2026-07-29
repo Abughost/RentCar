@@ -63,19 +63,47 @@ def normalize_phone(value):
 
 
 def find_contact_type(contact):
+    """Classify a *sign-up* contact. Registration accepts an e-mail or a phone number only.
+
+    The returned `value` is the canonical form that gets stored on `User.contact` and used as
+    the Redis key, so send-code and verify-code always agree on the same string.
+    """
+    contact = (contact or '').strip()
+
     try:
         validate_email(contact)
-        return {'type': 'email', 'value': contact}
+        return {'type': 'email', 'value': contact.lower()}
     except DjangoValidationError:
         pass
 
     try:
-        normalize_phone(contact)
-        return {'type' : 'phone', 'value' : contact}
+        return {'type': 'phone', 'value': normalize_phone(contact)}
     except ValidationError:
         pass
 
     raise ValidationError({'message' : 'contact must be phone number or email'})
+
+
+def normalize_contact(value):
+    """Canonicalise a *login* identifier the same way `find_contact_type` canonicalises a sign-up.
+
+    Login is deliberately more permissive than registration: anything that is not an e-mail or a
+    phone number is passed through unchanged, which is what lets the seeded admin sign in with a
+    plain username such as `admin`. Lookup still goes through `User.contact`, so an unknown
+    identifier simply fails authentication.
+    """
+    value = (value or '').strip()
+
+    try:
+        validate_email(value)
+        return value.lower()
+    except DjangoValidationError:
+        pass
+
+    try:
+        return normalize_phone(value)
+    except ValidationError:
+        return value
 
 
 def send_email(email: str, code: int):

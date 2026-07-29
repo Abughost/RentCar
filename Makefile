@@ -2,6 +2,14 @@ mig:
 	python3 manage.py makemigrations
 	python3 manage.py migrate
 
+# Idempotent — creates the ADMIN_USERNAME account if it is missing, repairs its flags if not.
+seed_admin:
+	python3 manage.py seed_admin
+
+# Native equivalent of what entrypoint.sh does in Docker.
+run: mig seed_admin
+	python3 manage.py runserver
+
 msg:
 	python3 manage.py makemessages -l uz -l en
 

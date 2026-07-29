@@ -6,6 +6,9 @@ echo "Running Django migrations..."
 uv run python3 manage.py makemigrations --noinput
 uv run python3 manage.py migrate --noinput
 
+echo "Seeding the default admin account..."
+uv run python3 manage.py seed_admin
+
 echo "Collecting static files..."
 uv run python3 manage.py collectstatic --noinput
 

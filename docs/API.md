@@ -45,13 +45,18 @@ Noted per endpoint below, and tracked in [CODE_REVIEW.md](CODE_REVIEW.md).
 | Class | Rule |
 |---|---|
 | *(none)* | Public — no `DEFAULT_PERMISSION_CLASSES` is configured, so unlisted views are `AllowAny` |
-| `IsAdminOrReadOnly` | `GET` open to everyone; other methods need `is_superuser` or `role == 'moderator'` |
+| `IsAdminOrReadOnly` | `SAFE_METHODS` (`GET`/`HEAD`/`OPTIONS`) open to everyone; other methods need a staff member |
 | `IsAuthenticated` | Any valid token |
 | `IsAuthenticatedOrReadOnly` | `GET` open; other methods need a token |
-| `IsRegisteredUser` | Needs `is_active` **and** `is_registered` (i.e. a `UserProfile` exists) |
+| `IsRegisteredUser` | Staff pass unconditionally; everyone else needs `is_active` **and** `is_registered` |
 
-⚠️ `IsAdminOrReadOnly` touches `request.user.role` without checking for anonymity. On views where it
-is the only permission class, an unauthenticated write returns **500**, not 401.
+"Staff member" is `apps.permissions.is_staff_member`: an authenticated, active user that is a
+superuser, has `is_staff`, or carries `role in ('admin', 'moderator')`. Both classes route through
+it, so an anonymous write is a clean 401 — it used to read `.role` off `AnonymousUser` and 500.
+
+Staff are exempt from the `is_registered` check because they are provisioned by
+[`seed_admin`](CONFIGURATION.md#bootstrap-admin-account) rather than by the OTP flow, and so never
+have a `UserProfile`.
 
 ---
 
@@ -133,31 +138,46 @@ Despite the message, no tokens are returned here. Call `/auth/login` next.
 
 ### `POST /auth/login`
 
+Public. One endpoint for every account — an OTP-verified customer and the bootstrap admin both
+log in here.
+
 ```json
 { "contact": "901001010", "password": "secret123" }
 ```
+
+`contact` accepts whatever identifier the account was stored under, in any formatting:
+
+| Written as | Matched against `User.contact` |
+|---|---|
+| `+998 90 100 10 10`, `901001010` | `901001010` — punctuation stripped, `998` prefix dropped |
+| `Alijon@Example.COM` | `alijon@example.com` — lower-cased |
+| `admin` | `admin` — passed through, which is how the seeded admin signs in |
 
 **200**
 
 ```json
 {
-  "message": "Valid Code",
-  "data": {
-    "access token": "eyJhbGciOiJIUzI1NiIs…",
-    "refresh token": "eyJhbGciOiJIUzI1NiIs…",
+  "access": "eyJhbGciOiJIUzI1NiIs…",
+  "refresh": "eyJhbGciOiJIUzI1NiIs…",
+  "user": {
     "id": "a04ad434-285b-4ba3-b8ba-13011728d24e",
     "contact": "901001010",
     "first_name": "Alijon",
-    "last_name": "Valiyev"
+    "last_name": "Valiyev",
+    "role": "user",
+    "is_staff": false,
+    "is_registered": false
   }
 }
 ```
 
-The token keys contain a **space**, not an underscore: `data["access token"]`.
+The access token additionally carries `role`, `is_staff` and `is_superuser` claims, so a client can
+decide whether to offer the admin area without a second request. They are a **display hint only** —
+server-side authorisation always re-reads the database.
 
-**400** — `{"datail": "Incorrect password"}` (the typo is in the source).
-⚠️ An unknown contact currently *returns* a `ValidationError` object instead of raising it, so the
-response is a 500 rather than a clean 400.
+**401** — `{"detail": "No active account found with the given credentials"}` for a wrong password, an
+unknown contact, or an inactive account alike. Login runs through Django's `authenticate()`, which
+hashes a dummy password when no user matches, so the three cases are indistinguishable by timing.
 
 ### `POST /auth/token/refresh`
 
@@ -173,17 +193,22 @@ There is no blacklist app installed, so a refresh token cannot be revoked before
 
 ### `GET /auth/user/status`
 
+Public — answers for anonymous callers instead of rejecting them. Send the bearer token to get a
+non-anonymous answer.
+
 ```json
-{ "login": true }
+{
+  "is_authenticated": true,
+  "user": { "id": "…", "contact": "admin", "first_name": "", "last_name": "",
+            "role": "admin", "is_staff": true, "is_registered": true }
+}
 ```
 
 or, when anonymous:
 
 ```json
-{ "Logout": false }
+{ "is_authenticated": false, "user": null }
 ```
-
-Note the inconsistent key casing.
 
 ### `POST /auth/register`
 
@@ -351,18 +376,22 @@ lists are not paginated.
 
 **201** returns the rental, `user` excluded.
 
-**403** if the caller has no profile:
+**403** if the caller is a customer with no profile:
 `{"detail": "You need to register first to rent the car"}`
+
+**400** if the caller passed `IsRegisteredUser` but still has no `UserProfile` — which is the case
+for staff: `{"detail": "UserProfile is missing. Please complete profile first."}`. This previously
+*returned* the exception rather than raising it, answering **201** without writing a row.
 
 No validation is performed: drop-off may precede pick-up, dates may be in the past, the car may
 already be booked for those dates, and no total price is computed. There is no `status` field.
 
 ### `GET /user/rentals`
 
-`IsRegisteredUser`. Intended to list the caller's bookings.
+`IsRegisteredUser`. Lists the caller's own bookings, scoped through `user__user=request.user`.
 
-⚠️ The queryset filters `user=self.request.user`, but `Rental.user` points at `UserProfile`. The
-comparison never matches, so **this endpoint always returns an empty list.**
+Previously filtered `user=self.request.user`, but `Rental.user` points at `UserProfile`, so Django
+raised `ValueError: Must be a "UserProfile" instance` and the endpoint answered **500**.
 
 ### `GET /user/rentals/{id}` · `DELETE /user/rentals/{id}`
 

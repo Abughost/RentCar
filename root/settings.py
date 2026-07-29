@@ -66,6 +66,12 @@ TEMPLATES = [
 AUTH_USER_MODEL = 'apps.User'
 WSGI_APPLICATION = 'root.wsgi.application'
 
+# Bootstrap superuser, provisioned by `manage.py seed_admin` on every boot (see entrypoint.sh).
+# ADMIN_USERNAME lands in User.contact — the USERNAME_FIELD — so it may be a plain username, a
+# phone number or an e-mail address.
+ADMIN_USERNAME = os.getenv('ADMIN_USERNAME')
+ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD')
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql_psycopg2',
