@@ -23,7 +23,7 @@ services:
       - POSTGRES_PASSWORD=1
       - POSTGRES_DB=rent_car
     ports:
-      - "5432:5432"
+      - "5442:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -35,7 +35,7 @@ services:
   redis_service:
     image: redis:alpine
     ports:
-      - "6379:6379"
+      - "6389:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s

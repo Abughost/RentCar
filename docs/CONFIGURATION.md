@@ -30,6 +30,37 @@ Anything already exported in the shell wins over the file.
 become environment-driven before any public deployment — see
 [CODE_REVIEW.md](CODE_REVIEW.md) and [DEPLOYMENT.md](DEPLOYMENT.md#production-checklist).
 
+### Bootstrap admin account
+
+| Variable | Required | Example | Notes |
+|---|---|---|---|
+| `ADMIN_USERNAME` | ✅ | `admin` | Becomes `User.contact` (the login field) **and** `User.username`. May be a plain handle, a phone number or an e-mail. |
+| `ADMIN_PASSWORD` | ✅ | a strong password | Checked against `AUTH_PASSWORD_VALIDATORS`; a weak one warns but does not block startup. |
+
+`manage.py seed_admin` provisions this account. It runs automatically on every boot — from
+`entrypoint.sh` under docker compose, and from the `run` target in the Makefile natively — and is
+idempotent, so running it again is always safe.
+
+What it guarantees:
+
+| | |
+|---|---|
+| `is_superuser`, `is_staff`, `is_active` | `True` — re-asserted on every run if they have drifted |
+| `role` | `admin` |
+| `is_registered` | `True`, so `IsRegisteredUser` admits it without the e-mail verification customers walk |
+| `username` | set to the raw `ADMIN_USERNAME`, so login works with either it or the normalised `contact` |
+| `UserProfile` | a placeholder licence profile, because `Rental.user` is a FK to `UserProfile` and the booking endpoint refuses to create one without it. Pass `--no-profile` to skip. |
+
+**Permissions.** "Always every permission" is carried by `is_superuser`, not by a list of granted
+rows: Django's `ModelBackend` short-circuits `has_perm` for a superuser, so the account also covers
+models and permissions that do not exist yet. An explicit grant list would go stale the next time
+someone adds a model. `seed_admin` verifies the short-circuit at the end of each run and fails with
+a `CommandError` if the account cannot resolve every registered permission.
+
+**Passwords are not rotated.** After the account exists, `seed_admin` never touches its password —
+an operator who changes it in the admin will not get it silently reset by the next deploy. Pass
+`--update-password` to force it back to `ADMIN_PASSWORD`.
+
 ### PostgreSQL
 
 | Variable | Required | Example (native) | Example (compose) |
@@ -91,8 +122,31 @@ EMAIL_HOST = 'smtp.google.com'   # should be smtp.gmail.com
 EMAIL_PORT = 578                 # should be 587 for TLS
 ```
 
-Phone-number sign-up is unaffected — in development the code is printed to the server console
-rather than sent anywhere.
+Development is unaffected: with `OTP_DEBUG_PRINT` on (see below) the code is printed to the server
+console rather than sent anywhere, so no working SMTP account is needed to walk the sign-up flow.
+
+### Sign-up verification
+
+Every limit in the OTP flow is env-driven so it can be retuned without a code change. Durations are
+in seconds.
+
+| Variable | Required | Default | What it controls |
+|---|---|---|---|
+| `OTP_CODE_TIMEOUT` | no | `360` | How long a sent code stays valid in Redis |
+| `OTP_RESEND_TIMEOUT` | no | `120` | Wait before another code may be requested for the same address |
+| `OTP_MAX_ATTEMPTS` | no | `3` | Wrong codes allowed before the address is locked out |
+| `OTP_LOCKOUT_TIMEOUT` | no | `300` | How long that lockout lasts |
+| `OTP_DEBUG_PRINT` | no | `DEBUG` | Print the code to the console instead of emailing it |
+
+Keep `OTP_RESEND_TIMEOUT` at or below `OTP_CODE_TIMEOUT`, or a customer whose code has expired
+can be left unable to ask for a new one.
+
+`OTP_DEBUG_PRINT` follows `DEBUG` unless set explicitly. **Turn it off in production** — leaving it
+on writes every verification code to the server log.
+
+The flow uses four Redis keys per address, all under a `login:` prefix: the pending sign-up, the
+wrong-code counter, the lockout marker and the resend throttle. A correct code deletes all four.
+The counter deliberately outlives the code, so requesting a fresh one cannot clear a lockout.
 
 ---
 

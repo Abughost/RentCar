@@ -1,4 +1,5 @@
 from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.db.models import (CASCADE, BooleanField, DateField, OneToOneField,
                               TextChoices)
 from django.db.models.fields import CharField
@@ -17,10 +18,18 @@ class User(AbstractUser, UUIDBaseModel):
     contact = CharField(max_length=255, unique=True)
     is_registered = BooleanField(default=False, editable=False)
 
+    username = CharField(
+        max_length=150,
+        unique=True,
+        null=True,
+        blank=True,
+        validators=[UnicodeUsernameValidator()],
+        help_text='Letters, digits and @/./+/-/_ only.',
+    )
+
     USERNAME_FIELD = 'contact'
     REQUIRED_FIELDS = []
 
-    username = None
     email = None
     objects = CustomUserManager()
 

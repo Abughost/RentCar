@@ -2,79 +2,102 @@ from typing import Any
 
 from django.contrib.auth import authenticate
 from django.contrib.auth.hashers import make_password
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
-from rest_framework.fields import CharField, IntegerField
+from rest_framework.fields import CharField, EmailField, IntegerField
 from rest_framework.serializers import Serializer
 from rest_framework_simplejwt.serializers import PasswordField
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.models import User
 from apps.serializers.user import UserModelSerializer
-from apps.utils import (check_contact, find_contact_type, normalize_contact,
-                        normalize_phone)
+from apps.utils import check_contact, normalize_contact, normalize_phone
 
 
 class SendCodeSerializer(Serializer):
-    contact = CharField(
-        help_text="User email or phone number for verification",
-        label="Email or Phone",
-        default='901001010')
+    """Step 1 of sign-up: username, e-mail and password.
 
-    first_name = CharField(max_length=255, default='Alijon')
-    last_name = CharField(max_length=255, default='Valiyev')
-    password = PasswordField(max_length=255)
+    Nothing is written to the database here — the three fields are parked in Redis alongside a
+    one-time code, and `VerifyCodeSerializer` is what turns them into a `User`. That way an
+    abandoned sign-up leaves no half-made account behind, and it expires by itself.
+    """
 
-    def validate_contact(self, contact):
-        contact_data = find_contact_type(contact)
-        user = User.objects.filter(contact=contact_data['value'])
-        if user:
-            raise ValidationError({'message': 'user already exist'})
-        return contact_data
+    username = CharField(max_length=150, help_text='The handle this customer will sign in with')
+    email = EmailField(help_text='Where the verification code is sent')
+    password = PasswordField(max_length=128)
+
+    def validate_username(self, username):
+        username = username.strip()
+        if User.objects.filter(username__iexact=username).exists():
+            raise ValidationError('That username is already taken.')
+        return username
+
+    def validate_email(self, email):
+        email = email.strip().lower()
+        if User.objects.filter(contact__iexact=email).exists():
+            raise ValidationError('An account with that email already exists.')
+        return email
+
+    def validate_password(self, password):
+        # Run Django's configured validators now rather than at verify time: a customer who
+        # picks a weak password should hear about it before waiting on a code.
+        try:
+            validate_password(password)
+        except DjangoValidationError as exc:
+            raise ValidationError(list(exc.messages))
+        return password
+
+    def validate(self, attrs):
+        # `find_contact_type`'s shape, built straight from the e-mail — sign-up no longer
+        # accepts a bare phone number, so the type is never anything else.
+        attrs['contact'] = {'type': 'email', 'value': attrs['email']}
+        return attrs
 
 
 class VerifyCodeSerializer(Serializer):
-    contact = CharField(help_text="User email or phone number for verification",
-                        label="Email or Phone",
-                        default='901001010')
+    """Step 2: the six digits from the e-mail.
+
+    `check_contact` owns the attempt accounting — it spends one chance per wrong code, locks the
+    contact out once `OTP_MAX_ATTEMPTS` is reached, and clears every Redis key for the contact
+    the moment a code matches.
+    """
+
+    email = EmailField(help_text='The address the code was sent to')
     code = IntegerField()
 
-    def validate_contact(self, contact):
-        try:
-            validate_email(contact)
-            return {'type': 'email', 'value': contact}
-        except DjangoValidationError:
-            pass
-
-        return {'type': 'phone', 'value': normalize_phone(contact)}
+    def validate_email(self, email):
+        return email.strip().lower()
 
     def validate(self, attrs: dict[str, Any]) -> dict[Any, Any]:
-        is_valid, data = check_contact(**attrs)
-        if not is_valid:
-            raise ValidationError({'message': 'invalid or expired code'})
+        contact = {'type': 'email', 'value': attrs['email']}
 
-        user, _ = User.objects.get_or_create(
-            contact=attrs['contact']['value'],
+        # Raises with the attempts left, or the seconds left on a lockout, when it does not.
+        _, data = check_contact(contact, attrs['code'])
+
+        user, created = User.objects.get_or_create(
+            contact=contact['value'],
             defaults={
-                'first_name': data['first_name'],
-                'last_name': data['last_name'],
+                'username': data.get('username'),
                 'password': make_password(data['password']),
             },
         )
 
-        attrs['user'] = UserModelSerializer(user).data
+        attrs['user'] = user
+        attrs['created'] = created
         return attrs
 
 
 class LoginSerializer(Serializer):
-    """Password login for any account — OTP-verified customers and the seeded admin alike.
+    """Password login for any account — verified customers and the seeded admin alike.
 
-    Registration insists on a phone number or an e-mail, but login only needs to match a stored
-    `User.contact`, so `normalize_contact` lets a plain admin username through unchanged.
+    The identifier may be the username chosen at sign-up, the e-mail the code went to, a phone
+    number or the admin's plain username: `normalize_contact` canonicalises it and
+    `CustomUserManager.get_by_natural_key` tries `contact` before `username`.
     """
 
-    contact = CharField(max_length=255, help_text='Phone number, e-mail or admin username')
+    contact = CharField(max_length=255, help_text='Username, e-mail or phone number')
     password = PasswordField(max_length=128)
     token_class = RefreshToken
     user = None
@@ -99,20 +122,33 @@ class LoginSerializer(Serializer):
         return attrs
 
     def get_data(self):
-        refresh = self.get_token(self.user)
-
-        return {
-            'access': str(refresh.access_token),
-            'refresh': str(refresh),
-            'user': UserModelSerializer(self.user).data,
-        }
+        return build_token_response(self.user)
 
     @classmethod
     def get_token(cls, user):
-        token = cls.token_class.for_user(user)
-        # Carried in the access token so a client can route to the admin area without an extra
-        # round trip. Server-side authorisation still reads the database, never these claims.
-        token['role'] = user.role
-        token['is_staff'] = user.is_staff
-        token['is_superuser'] = user.is_superuser
-        return token
+        return issue_token(user, cls.token_class)
+
+
+def issue_token(user, token_class=RefreshToken):
+    token = token_class.for_user(user)
+    # Carried in the access token so a client can route to the admin area without an extra
+    # round trip. Server-side authorisation still reads the database, never these claims.
+    token['role'] = user.role
+    token['is_staff'] = user.is_staff
+    token['is_superuser'] = user.is_superuser
+    return token
+
+
+def build_token_response(user):
+    """The `{access, refresh, user}` payload both login and verify-code answer with.
+
+    Verify-code returns it too, so a customer who has just typed the right code is signed in
+    and can be dropped on the main page without retyping the password.
+    """
+    refresh = issue_token(user)
+
+    return {
+        'access': str(refresh.access_token),
+        'refresh': str(refresh),
+        'user': UserModelSerializer(user).data,
+    }

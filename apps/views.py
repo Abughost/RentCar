@@ -1,3 +1,4 @@
+from django.conf import settings
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import (extend_schema, extend_schema_view,
                                    inline_serializer)
@@ -25,6 +26,7 @@ from apps.serializers import (CarBrandModelSerializer,
                               RentModelSerializer, SendCodeSerializer,
                               UserModelSerializer, VerifiedUserModelSerializer,
                               VerifyCodeSerializer)
+from apps.serializers.auth import build_token_response
 from apps.utils import send_code
 
 
@@ -130,32 +132,62 @@ class NewsModelViewSet(ModelViewSet):
 
 @extend_schema(tags=['Auth'], auth=[])
 class SendCodeAPIView(APIView):
+    """Step 1 of sign-up. Parks username/e-mail/password in Redis behind a one-time code.
+
+    In development the code is printed to the server console rather than e-mailed — see
+    OTP_DEBUG_PRINT in settings.
+    """
+
     serializer_class = SendCodeSerializer
     permission_classes = [AllowAny]
 
     def post(self, request, *args, **kwargs):
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = request.data | serializer.validated_data['contact']
+        data = serializer.validated_data
+        payload = {**data['contact'], 'username': data['username'], 'password': data['password']}
 
-        valid, _ttl = send_code(data)
-        if valid:
-            return Response({'message': "sms code sent"})
-        return Response({'message': f'You have {_ttl} seconds left'})
+        sent, _ttl = send_code(payload)
+        if sent:
+            return Response({
+                'message': f'Verification code sent to {data["email"]}',
+                'attempts_left': settings.OTP_MAX_ATTEMPTS,
+                'expires_in': settings.OTP_CODE_TIMEOUT,
+            })
+
+        # Either the previous code is still inside its resend window or the contact is locked
+        # out after too many wrong guesses. Both come back as "wait this long".
+        return Response(
+            {'message': f'Please wait {_ttl} seconds before requesting another code.',
+             'retry_after': _ttl},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
 
 
-@extend_schema(tags=['Auth'], auth=[])
+@extend_schema(tags=['Auth'], auth=[], responses={200: inline_serializer(
+    name='VerifyCodeResponse',
+    fields={'access': CharField(), 'refresh': CharField(), 'user': UserModelSerializer()},
+)})
 class VerifyCodeAPIView(APIView):
+    """Step 2. A matching code creates the account and signs the customer straight in.
+
+    Tokens come back here so the front end can drop them on the main page without asking for
+    the password a second time. A wrong code spends one of OTP_MAX_ATTEMPTS and answers 400
+    with how many are left; the last one locks the contact out for OTP_LOCKOUT_TIMEOUT.
+    """
+
     serializer_class = VerifyCodeSerializer
     permission_classes = [AllowAny]
 
     def post(self, request, *args, **kwargs):
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
-        validate_data = serializer.validated_data
+        data = serializer.validated_data
 
-        return Response({"message": "successfully login", "data": {'user': validate_data['user']}},
-                        status=status.HTTP_201_CREATED)
+        return Response(
+            {'message': 'Account verified', **build_token_response(data['user'])},
+            status=status.HTTP_201_CREATED if data['created'] else status.HTTP_200_OK,
+        )
 
 
 @extend_schema(tags=['Auth'], auth=[], responses={200: inline_serializer(

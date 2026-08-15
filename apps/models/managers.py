@@ -4,6 +4,25 @@ from django.contrib.auth.models import UserManager
 class CustomUserManager(UserManager):
     """`contact` replaces `username` as the natural key, so every creation helper takes it first."""
 
+    def get_by_natural_key(self, username):
+        """Resolve a login identifier against either `contact` or `username`.
+
+        Sign-up stores the e-mail in `contact` and the chosen handle in `username`, and the
+        customer may sign in with whichever they remember. `authenticate()` calls this, so
+        widening it here is what makes both work.
+
+        `contact` wins: each column is unique on its own, but nothing stops one account's
+        `username` from colliding with another's `contact`, and a `MultipleObjectsReturned`
+        out of here would surface as a 500 on the login endpoint.
+        """
+        if not username:
+            raise self.model.DoesNotExist
+
+        user = self.filter(contact=username).first() or self.filter(username=username).first()
+        if user is None:
+            raise self.model.DoesNotExist
+        return user
+
     def _create_user_object(self, contact, password, **extra_fields):
         user = self.model(contact=contact, **extra_fields)
         # set_password hashes; passing None marks the password unusable, which is what an

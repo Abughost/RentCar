@@ -6,10 +6,14 @@ from dotenv import load_dotenv
 
 load_dotenv('env/.env')
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+# local.py now lives one level deeper (root/settings/local.py), hence the extra .parent
+# to land back on the project root.
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 SECRET_KEY = os.getenv('SECRET_KEY')
 
+# local.py is the developer-machine environment: used directly (DEBUG on, any host allowed).
+# dev.py and prod.py both build on top of this file and override what differs for their environment.
 DEBUG = True
 
 ALLOWED_HOSTS = ['*']
@@ -137,10 +141,9 @@ EMAIL_USE_TLS = True
 #     },
 # }
 
-#
-MINIO_STORAGE_ENDPOINT = 'localhost:9000'
-MINIO_STORAGE_ACCESS_KEY = 'minioadmin223'
-MINIO_STORAGE_SECRET_KEY = 'minioadmin223'
+MINIO_STORAGE_ENDPOINT = f"{os.getenv('MINIO_HOST', 'localhost')}:{os.getenv('MINIO_PORT', '9000')}"
+MINIO_STORAGE_ACCESS_KEY = os.getenv('MINIO_USER')
+MINIO_STORAGE_SECRET_KEY = os.getenv('MINIO_PASSWORD')
 MINIO_STORAGE_USE_HTTPS = False
 MINIO_STORAGE_MEDIA_OBJECT_METADATA = {"Cache-Control": "max-age=1000"}
 MINIO_STORAGE_MEDIA_BUCKET_NAME = 'local-media'
@@ -338,6 +341,12 @@ CACHES = {
         # 'KEY_PREFIX': 'django'
     }
 }
+
+OTP_CODE_TIMEOUT = int(os.getenv('OTP_CODE_TIMEOUT', 360))
+OTP_RESEND_TIMEOUT = int(os.getenv('OTP_RESEND_TIMEOUT', 120))
+OTP_MAX_ATTEMPTS = int(os.getenv('OTP_MAX_ATTEMPTS', 3))
+OTP_LOCKOUT_TIMEOUT = int(os.getenv('OTP_LOCKOUT_TIMEOUT', 300))
+OTP_DEBUG_PRINT = os.getenv('OTP_DEBUG_PRINT', 'False').strip().lower() in ('1', 'true', 'yes', 'on')
 
 customColorPalette = [
     {

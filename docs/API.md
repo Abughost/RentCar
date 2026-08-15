@@ -34,8 +34,9 @@ Access tokens live 6 hours, refresh tokens 30 days.
 | `/en/` | Swagger UI |
 | `/en/api/schema` | OpenAPI 3 document (YAML) |
 
-**Response envelopes are inconsistent.** `/auth/login`, `/auth/verify-code` and any endpoint
-paginated by `CustomCursorPagination` wrap their payload; everything else returns bare DRF output.
+**Response envelopes are inconsistent.** Any endpoint paginated by `CustomCursorPagination` wraps
+its payload; everything else returns bare DRF output. `/auth/login` and `/auth/verify-code` now
+share one flat `{access, refresh, user}` shape.
 Noted per endpoint below, and tracked in [CODE_REVIEW.md](CODE_REVIEW.md).
 
 ---
@@ -62,79 +63,119 @@ have a `UserProfile`.
 
 ## Authentication
 
-Sign-up is three calls: request a code, confirm it, then log in.
+Sign-up is two calls: request a code, then confirm it. Confirming returns the JWT pair, so there is
+no separate login step for a customer who has just signed up.
 
 ```
-send-code ──► verify-code ──► login ──► (optional) register a profile
-   │               │             │              │
- caches the     creates the   returns the   unlocks the
- code 360 s        User        JWT pair    rental endpoints
+send-code ──► verify-code ──► (optional) register a profile
+   │               │                        │
+ caches the     creates the User        unlocks the
+ pending        AND returns the        rental endpoints
+ sign-up        JWT pair
 ```
+
+Existing customers skip both and go straight to `/auth/login`.
+
+#### Tunables
+
+Every limit below is read from `env/.env`, so it can be retuned without a code change. Durations
+are in seconds.
+
+| Variable | Default | What it controls |
+| --- | --- | --- |
+| `OTP_CODE_TIMEOUT` | `360` | How long a sent code stays valid |
+| `OTP_RESEND_TIMEOUT` | `120` | Wait before another code may be requested |
+| `OTP_MAX_ATTEMPTS` | `3` | Wrong codes allowed before the address is locked out |
+| `OTP_LOCKOUT_TIMEOUT` | `300` | How long that lockout lasts |
+| `OTP_DEBUG_PRINT` | `DEBUG` | Print the code to the server console instead of emailing it |
 
 ### `POST /auth/send-code`
 
-Generates a six-digit code and caches it in Redis for 360 seconds together with the details needed
-to create the account later. Public.
+Generates a six-digit code and caches it in Redis together with the details needed to create the
+account later. **Nothing is written to the database here** — an abandoned sign-up expires by itself
+and leaves no half-made account. Public.
 
 ```json
 {
-  "contact": "901001010",
-  "first_name": "Alijon",
-  "last_name": "Valiyev",
-  "password": "secret123"
+  "username": "aziz",
+  "email": "aziz@mail.com",
+  "password": "KuchliParol2026"
 }
 ```
 
-`contact` may be a phone number or an email address — the server decides which by validating it as
-an email first and falling back to phone normalisation (non-digits stripped, leading `998` removed,
-minimum 9 digits).
+`username` and `email` must both be free; the password is checked against
+`AUTH_PASSWORD_VALIDATORS` now rather than at verify time, so a weak one is rejected before the
+customer waits on a code.
 
 **200 — code issued**
 
 ```json
-{ "message": "sms code sent" }
+{
+  "message": "Verification code sent to aziz@mail.com",
+  "attempts_left": 3,
+  "expires_in": 360
+}
 ```
 
-**200 — still throttled** (a previous code has not expired)
+**429 — too soon** (a previous code is still inside its resend window, or the address is locked out
+after too many wrong codes)
 
 ```json
-{ "message": "You have 254 seconds left" }
+{ "message": "Please wait 254 seconds before requesting another code.", "retry_after": 254 }
 ```
 
-**400** — the contact is neither a phone nor an email, or a user with it already exists
-(`{"message": "user already exist"}`).
+**400** — the username or email is taken, or the password failed validation.
 
-> **Delivery.** Email contacts get an SMTP message. Phone contacts are **printed to the server
-> console** — no SMS provider is integrated. Fine for development, unusable in production.
+> **Delivery.** With `OTP_DEBUG_PRINT` on (the default under `DEBUG`) the code is **printed to the
+> server console** as `[OTP] code sent to email … == Code: 123456` — no SMTP account needed to walk
+> the flow. Turn it off in production and the code goes out over `EMAIL_HOST_*` instead.
 
 ### `POST /auth/verify-code`
 
-Confirms the code and creates the `User` from the cached details. Public.
+Confirms the code, creates the `User`, clears every Redis key for the address and returns a JWT
+pair — the customer is signed in and can be dropped straight on the main page. Public.
 
 ```json
-{ "contact": "901001010", "code": 123456 }
+{ "email": "aziz@mail.com", "code": 123456 }
 ```
 
-**201**
+**201** (**200** if the account already existed)
 
 ```json
 {
-  "message": "successfully login",
-  "data": {
-    "user": {
-      "id": "a04ad434-285b-4ba3-b8ba-13011728d24e",
-      "contact": "901001010",
-      "first_name": "Alijon",
-      "last_name": "Valiyev"
-    }
+  "message": "Account verified",
+  "access": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
+  "refresh": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…",
+  "user": {
+    "id": "a04ad434-285b-4ba3-b8ba-13011728d24e",
+    "username": "aziz",
+    "contact": "aziz@mail.com",
+    "first_name": "",
+    "last_name": "",
+    "role": "user",
+    "is_staff": false,
+    "is_registered": false
   }
 }
 ```
 
-**400** — `{"message": "invalid or expired code"}`
-**404** — no cached entry for that contact (never requested, or already expired).
+**400 — wrong code.** Each one spends a chance out of `OTP_MAX_ATTEMPTS`:
 
-Despite the message, no tokens are returned here. Call `/auth/login` next.
+```json
+{ "message": "Invalid code. 2 attempt(s) left.", "attempts_left": 2 }
+```
+
+Spending the last one locks the address for `OTP_LOCKOUT_TIMEOUT` and drops the pending sign-up, so
+the flow has to restart at `/auth/send-code`:
+
+```json
+{ "message": "Too many wrong codes. Try again in 300 seconds.", "retry_after": 300, "attempts_left": 0 }
+```
+
+**400 — expired.** `{"message": "Code has expired. Please request a new one.", "expired": true}`
+
+The counter lives in its own Redis key, outliving the code itself — asking for a fresh code does not
+wipe a lockout, though a successful send does reset the count.
 
 ### `POST /auth/login`
 
@@ -142,16 +183,19 @@ Public. One endpoint for every account — an OTP-verified customer and the boot
 log in here.
 
 ```json
-{ "contact": "901001010", "password": "secret123" }
+{ "contact": "aziz", "password": "KuchliParol2026" }
 ```
 
-`contact` accepts whatever identifier the account was stored under, in any formatting:
+Despite the field name, `contact` accepts any identifier the account is reachable by, in any
+formatting. It is canonicalised, then matched against `User.contact` first and `User.username`
+second (`CustomUserManager.get_by_natural_key`):
 
-| Written as | Matched against `User.contact` |
+| Written as | Resolves to |
 |---|---|
-| `+998 90 100 10 10`, `901001010` | `901001010` — punctuation stripped, `998` prefix dropped |
-| `Alijon@Example.COM` | `alijon@example.com` — lower-cased |
-| `admin` | `admin` — passed through, which is how the seeded admin signs in |
+| `aziz` | `User.username` — the handle chosen at sign-up |
+| `Aziz@Example.COM` | `User.contact` = `aziz@example.com` — lower-cased |
+| `+998 90 100 10 10`, `901001010` | `User.contact` = `901001010` — punctuation stripped, `998` prefix dropped |
+| `admin` | `User.contact` = `admin` — passed through, which is how the seeded admin signs in |
 
 **200**
 
@@ -161,9 +205,10 @@ log in here.
   "refresh": "eyJhbGciOiJIUzI1NiIs…",
   "user": {
     "id": "a04ad434-285b-4ba3-b8ba-13011728d24e",
-    "contact": "901001010",
-    "first_name": "Alijon",
-    "last_name": "Valiyev",
+    "username": "aziz",
+    "contact": "aziz@mail.com",
+    "first_name": "",
+    "last_name": "",
     "role": "user",
     "is_staff": false,
     "is_registered": false
@@ -476,8 +521,8 @@ code as authoritative and the body as best-effort.
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| `POST` | `/auth/send-code` | — | Issues a 6-digit code, 360 s TTL |
-| `POST` | `/auth/verify-code` | — | Creates the user |
+| `POST` | `/auth/send-code` | — | Issues a 6-digit code, `OTP_CODE_TIMEOUT` TTL |
+| `POST` | `/auth/verify-code` | — | Creates the user and returns the JWT pair |
 | `POST` | `/auth/login` | — | Returns the JWT pair |
 | `POST` | `/auth/token/refresh` | — | Refreshes the access token |
 | `GET` | `/auth/user/status` | — | Login state |

@@ -40,7 +40,8 @@ class CarAdminModel(ModelAdmin):
 
 @admin.register(User)
 class UserModelAdmin(ModelAdmin):
-    list_display = 'id', 'contact', 'role'
+    list_display = 'id', 'username', 'contact', 'role', 'is_registered'
+    search_fields = 'username', 'contact'
 
 
 @admin.register(UserProfile)
