@@ -44,7 +44,7 @@ class OverlapRaceResponseTests(APITestCase):
             'duplicate key value violates exclusion constraint "rental_no_overlapping_booking"'
         )
 
-        with patch('apps.views.RentModelSerializer.save', side_effect=conflict):
+        with patch('apps.views.rentals.RentModelSerializer.save', side_effect=conflict):
             res = self.book()
 
         self.assertEqual(res.status_code, 409)
@@ -52,7 +52,7 @@ class OverlapRaceResponseTests(APITestCase):
     def test_the_conflict_explains_itself(self):
         conflict = IntegrityError('violates exclusion constraint "rental_no_overlapping_booking"')
 
-        with patch('apps.views.RentModelSerializer.save', side_effect=conflict):
+        with patch('apps.views.rentals.RentModelSerializer.save', side_effect=conflict):
             res = self.book()
 
         message = str(res.data).lower()
@@ -61,6 +61,6 @@ class OverlapRaceResponseTests(APITestCase):
 
     def test_an_unrelated_integrity_error_is_not_disguised_as_a_conflict(self):
         """Only the overlap constraint means "someone beat you to it"; anything else is a bug."""
-        with patch('apps.views.RentModelSerializer.save', side_effect=IntegrityError('null value in column "car_id"')):
+        with patch('apps.views.rentals.RentModelSerializer.save', side_effect=IntegrityError('null value in column "car_id"')):
             with self.assertRaises(IntegrityError):
                 self.book()
