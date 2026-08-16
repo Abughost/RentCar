@@ -23,11 +23,28 @@ dbshell:
 loaddata:
 	python3 manage.py loaddata user carbrand carcategory carcolor feature carfeature cars carprice
 
+# Idempotent — seeds 20 cross-linked test rows for every model (users, cars, rentals, news...).
+seed_test_data:
+	python3 manage.py seed_test_data
+
 PHONE := $(word 2, $(MAKECMDGOALS))
 
 admin:
 	python3 manage.py createsuperuser --contact $(PHONE)
 
+test:
+	python3 manage.py test apps.tests --noinput
+
+# What CI runs: lint, import order, then the suite. `isort --check-only` reports without
+# rewriting, so a dirty tree fails the build instead of being silently fixed.
 check:
 	flake8 .
-	isort .
+	isort --check-only .
+	python3 manage.py test apps.tests --noinput
+
+# Refuses to boot on a dev SECRET_KEY, empty ALLOWED_HOSTS or OTP_DEBUG_PRINT=True, then runs
+# Django's own deployment audit. Run before every release.
+check_prod:
+	DJANGO_SETTINGS_MODULE=root.settings.prod python3 manage.py check --deploy
+
+.PHONY: mig seed_admin run msg compile_msg dbshell loaddata seed_test_data admin test check check_prod

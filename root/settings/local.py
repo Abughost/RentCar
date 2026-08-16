@@ -26,6 +26,9 @@ INSTALLED_APPS = (
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    # Needed for ExclusionConstraint on Rental, which is what actually prevents two
+    # overlapping bookings from racing past the serializer's check.
+    'django.contrib.postgres',
 
     # my app
     'apps',
@@ -126,11 +129,14 @@ STATIC_ROOT = os.path.join(BASE_DIR, 'static')
 MEDIA_URL = 'media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
-EMAIL_HOST = 'smtp.google.com'
-EMAIL_PORT = 578
+# Was 'smtp.google.com' on port 578 — neither exists, so every verification e-mail failed
+# silently. Gmail's submission endpoint is smtp.gmail.com:587 over STARTTLS.
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', 587))
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD')
 EMAIL_USE_TLS = True
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'no-reply@rentcar.uz')
 
 # STORAGES = {
 #     "default": {
@@ -347,6 +353,97 @@ OTP_RESEND_TIMEOUT = int(os.getenv('OTP_RESEND_TIMEOUT', 120))
 OTP_MAX_ATTEMPTS = int(os.getenv('OTP_MAX_ATTEMPTS', 3))
 OTP_LOCKOUT_TIMEOUT = int(os.getenv('OTP_LOCKOUT_TIMEOUT', 300))
 OTP_DEBUG_PRINT = os.getenv('OTP_DEBUG_PRINT', 'False').strip().lower() in ('1', 'true', 'yes', 'on')
+
+# ============================================================
+# LOGGING
+#
+# Console is the primary sink: under Docker, systemd or any PaaS the collector reads stdout,
+# and writing to a file inside a container hides the logs in a layer nobody tails. The file
+# handler is therefore opt-in — set LOG_DIR to switch it on for a bare-metal deployment.
+#
+# django.request logs every 4xx/5xx; django.security logs host-header and CSRF rejections;
+# `apps` is this project's own namespace — use `logging.getLogger(__name__)` inside apps/.
+# ============================================================
+LOG_LEVEL = os.getenv('LOG_LEVEL', 'DEBUG' if DEBUG else 'INFO').upper()
+LOG_DIR = os.getenv('LOG_DIR', '').strip()
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '{asctime} {levelname} {name} {process:d}/{thread:d} {message}',
+            'style': '{',
+        },
+        'simple': {
+            'format': '{levelname} {name} {message}',
+            'style': '{',
+        },
+    },
+    'filters': {
+        'require_debug_false': {'()': 'django.utils.log.RequireDebugFalse'},
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'simple' if DEBUG else 'verbose',
+        },
+        # Tracebacks for unhandled 500s, to ADMINS. Inert until EMAIL_* and ADMINS are set,
+        # which is why it is safe to leave wired up in every environment.
+        'mail_admins': {
+            'class': 'django.utils.log.AdminEmailHandler',
+            'level': 'ERROR',
+            'filters': ['require_debug_false'],
+            'include_html': False,
+        },
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console'],
+            'level': LOG_LEVEL,
+            'propagate': False,
+        },
+        'django.request': {
+            'handlers': ['console', 'mail_admins'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        'django.security': {
+            'handlers': ['console', 'mail_admins'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        # Every SQL statement. Deafening, so it stays off unless explicitly asked for.
+        'django.db.backends': {
+            'handlers': ['console'],
+            'level': os.getenv('SQL_LOG_LEVEL', 'WARNING').upper(),
+            'propagate': False,
+        },
+        'apps': {
+            'handlers': ['console'],
+            'level': LOG_LEVEL,
+            'propagate': False,
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': 'WARNING',
+    },
+}
+
+if LOG_DIR:
+    os.makedirs(LOG_DIR, exist_ok=True)
+    LOGGING['handlers']['file'] = {
+        'class': 'logging.handlers.RotatingFileHandler',
+        'filename': os.path.join(LOG_DIR, 'rentcar.log'),
+        'maxBytes': 10 * 1024 * 1024,
+        'backupCount': 5,
+        'formatter': 'verbose',
+        'encoding': 'utf-8',
+    }
+    for _logger in LOGGING['loggers'].values():
+        _logger['handlers'].append('file')
+    LOGGING['root']['handlers'].append('file')
 
 customColorPalette = [
     {

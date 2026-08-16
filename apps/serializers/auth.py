@@ -4,7 +4,6 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.validators import validate_email
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from rest_framework.fields import CharField, EmailField, IntegerField
 from rest_framework.serializers import Serializer
@@ -13,7 +12,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.models import User
 from apps.serializers.user import UserModelSerializer
-from apps.utils import check_contact, normalize_contact, normalize_phone
+from apps.utils import check_contact, normalize_contact
 
 
 class SendCodeSerializer(Serializer):

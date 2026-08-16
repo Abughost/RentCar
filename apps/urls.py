@@ -2,20 +2,20 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from apps.views import (CarBrandListCreateAPIView,
-                        CarBrandUpdateDestroyAPIView,
-                        CarCategoryRetrieveUpdateDestroyAPIView,
-                        CarModelViewSet, CarTypeListCreateAPIView,
-                        CheckUserLogin, LoginAPIView, NewsModelViewSet,
-                        RentCarHistoryListAPIView, RentCarListCreateApiView,
-                        RentCarRetrieveDestroyAPIView, SendCodeAPIView,
-                        UserProfileCreateAPIView, VerifyCodeAPIView)
+from apps.views import (
+    CarBrandListCreateAPIView, CarBrandUpdateDestroyAPIView, CarCategoryRetrieveUpdateDestroyAPIView,
+    CarColorListCreateAPIView, CarModelViewSet, CarTypeListCreateAPIView, CheckUserLogin, HealthAPIView,
+    HostRentalListAPIView, LoginAPIView, NewsModelViewSet, RentCarHistoryListAPIView, RentCarListCreateApiView,
+    RentCarRetrieveDestroyAPIView, SendCodeAPIView, UserProfileCreateAPIView, VerifyCodeAPIView,
+)
 
 router = DefaultRouter(trailing_slash=False)
 router.register('news', NewsModelViewSet, basename='news')
 router.register('cars', CarModelViewSet, basename='cars')
 
 urlpatterns = [
+    # ops
+    path('health', HealthAPIView.as_view(), name='health'),
 
     # auth
     path('auth/send-code', SendCodeAPIView.as_view(), name='send_code'),
@@ -30,7 +30,9 @@ urlpatterns = [
     path('cars/brand/<str:name>', CarBrandUpdateDestroyAPIView.as_view(), name='car_brand_detail'),
     path('cars/category', CarTypeListCreateAPIView.as_view(), name='car_category'),
     path('cars/category/<str:name>', CarCategoryRetrieveUpdateDestroyAPIView.as_view(), name='car_category_detail'),
+    path('cars/color', CarColorListCreateAPIView.as_view(), name='car_color'),
     path('rentals/history', RentCarHistoryListAPIView.as_view(), name='rents_history'),
+    path('host/rentals', HostRentalListAPIView.as_view(), name='host_rentals'),
 
     path('', include(router.urls)),
 ]

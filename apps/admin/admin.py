@@ -3,8 +3,7 @@ from django.contrib.admin import ModelAdmin, StackedInline
 from django.utils.safestring import mark_safe
 
 from apps.forms import CarImageForm
-from apps.models import (Car, CarBrand, CarCategory, CarFeature, CarImage,
-                         CarPrice, Feature, Rental, User, UserProfile)
+from apps.models import Car, CarBrand, CarCategory, CarFeature, CarImage, CarPrice, Feature, Rental, User, UserProfile
 from apps.models.cars import CarColor
 from apps.models.news import New
 
@@ -25,17 +24,21 @@ class CarAdminModel(ModelAdmin):
     list_select_related = 'brand', 'category', 'color'
     inlines = [CarImageStackedInline,]
 
+    def get_queryset(self, request):
+        # daily_price and car_image both walk a reverse relation; without these the changelist
+        # cost two extra queries per row.
+        return super().get_queryset(request).select_related('price').prefetch_related('images')
+
     def daily_price(self, obj):
-        price = CarPrice.objects.filter(car=obj.id).first()
-        return price.daily_price if price else "_"
+        rows = obj.price.all()
+        return rows[0].daily_price if rows else "_"
 
     def car_image(self, obj):
-        photos = CarImage.objects.filter(car_id=obj.id)
-        if photos.exists():
-            imgs = "".join([f'<img src="{photo.image.url}" width="50" height="50" style="margin:2px;"/>' for photo in photos])
-        else:
-            imgs = '<img src="/media/car/noimage.png" width="50" height="50" style="margin:2px;"/>'
-        return mark_safe(imgs)
+        thumb = '<img src="{}" width="50" height="50" style="margin:2px;"/>'
+        # Read through the prefetched relation so the changelist does not fire one query per row.
+        photos = obj.images.all()
+        urls = [photo.image.url for photo in photos] or ['/media/car/noimage.png']
+        return mark_safe("".join(thumb.format(url) for url in urls))
 
 
 @admin.register(User)
@@ -78,11 +81,10 @@ class CarImageModelAdmin(ModelAdmin):
                 'css/custom_uploader.css',
             )
         }
-        js = {
-            'all': (
+        js = (
             'https://cdnjs.cloudflare.com/ajax/libs/dropzone/5.9.3/dropzone.min.js',
             'custom_uploader.js',
-        )}
+        )
 
     form = CarImageForm
     list_display = 'id', 'car', 'image'

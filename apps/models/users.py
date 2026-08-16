@@ -1,7 +1,6 @@
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.validators import UnicodeUsernameValidator
-from django.db.models import (CASCADE, BooleanField, DateField, OneToOneField,
-                              TextChoices)
+from django.db.models import CASCADE, BooleanField, DateField, OneToOneField, TextChoices
 from django.db.models.fields import CharField
 
 from apps.models.base import UUIDBaseModel
@@ -59,4 +58,3 @@ class UserProfile(UUIDBaseModel):
 
     def __str__(self):
         return self.first_name + " " + self.last_name
-

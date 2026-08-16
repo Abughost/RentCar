@@ -1,6 +1,7 @@
-from django.db.models import (CASCADE, BooleanField, CharField, DateField,
-                              ForeignKey, ImageField, IntegerField,
-                              ManyToManyField, TextChoices)
+from django.db.models import (
+    CASCADE, BooleanField, CharField, DateField, ForeignKey, ImageField, IntegerField, ManyToManyField, OneToOneField,
+    TextChoices,
+)
 from django_ckeditor_5.fields import CKEditor5Field
 
 from apps.models.base import CreatedBaseModel, UUIDBaseModel
@@ -29,7 +30,10 @@ class CarColor(UUIDBaseModel):
 
 
 class CarPrice(CreatedBaseModel):
-    car = ForeignKey('apps.Car', CASCADE, related_name='price')
+    # A car has one price, not several — the serializer always took `.first()`, and nothing
+    # in the app ever wrote a second row. OneToOne makes that guarantee real and lets the
+    # write path use `Car.price` instead of `Car.price.first()`.
+    car = OneToOneField('apps.Car', CASCADE, related_name='price')
     daily_price = IntegerField()
     one_to_three_day = IntegerField()
     three_to_seven_day = IntegerField()

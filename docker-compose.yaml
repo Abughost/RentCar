@@ -5,6 +5,7 @@ services:
       - env/.env.prod
     ports:
       - "8000:8000"
+    restart: unless-stopped
     depends_on:
       postgres_service:
         condition: service_healthy
@@ -12,30 +13,46 @@ services:
         condition: service_healthy
       minio_service:
         condition: service_started
+    # No bind mount: the image is the artefact. Mounting the working tree over /app was a
+    # development convenience that also shadowed the installed dependencies.
     volumes:
-      - .:/app
+      - media_data:/app/media
+      - static_data:/app/static
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/en/api/v1/health', timeout=5).status == 200 else 1)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
 
   postgres_service:
     # Pinned: unpinned "postgres:alpine" rolls to a new major version silently. PG18 also moved the
     # data directory, which breaks the /var/lib/postgresql/data mount below.
     image: postgres:17-alpine
-    environment:
-      - POSTGRES_PASSWORD=1
-      - POSTGRES_DB=rent_car
-    ports:
-      - "5442:5432"
+    restart: unless-stopped
+    # Credentials come from the same env file the app reads, so the two cannot drift apart.
+    # They are read via env_file rather than `${...}`: compose only interpolates `${...}`
+    # from the shell or a .env beside this file, never from an env_file entry.
+    env_file:
+      - env/.env.prod
+    # Not published to the host in production; only the app network needs it. Uncomment for
+    # local psql access.
+    # ports:
+    #   - "5442:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d rent_car"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 3s
       timeout: 3s
       retries: 10
 
   redis_service:
-    image: redis:alpine
-    ports:
-      - "6389:6379"
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
@@ -44,17 +61,23 @@ services:
 
   minio_service:
     image: minio/minio:latest
-    ports:
-      - "9000:9000"     # API
-      - "9001:9001"     # Web console
+    restart: unless-stopped
+    # MINIO_ROOT_USER / MINIO_ROOT_PASSWORD live in the env file next to MINIO_USER /
+    # MINIO_PASSWORD, which is what the Django settings read.
     env_file:
       - env/.env.prod
     command: server /data --console-address ":9001"
     volumes:
-      - minio-data:/data
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   pg_data:
-  minio-data:
-
-
+  minio_data:
+  redis_data:
+  media_data:
+  static_data:

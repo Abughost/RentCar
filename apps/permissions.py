@@ -28,6 +28,43 @@ class IsAdminOrReadOnly(BasePermission):
         return is_staff_member(request.user)
 
 
+class IsOwnerOrStaffOrReadOnly(BasePermission):
+    """P2P listings: anyone reads, only the host who listed the car (or staff) writes it.
+
+    Object-level only — `has_permission` still has to admit the request so DRF reaches
+    `has_object_permission` at all. `IsRegisteredUser` on the same view is what actually gates
+    creation; this class only ever compares `obj.author` once an object exists.
+    """
+
+    message = 'You can only manage cars you listed yourself.'
+
+    def has_permission(self, request, view):
+        return True
+
+    def has_object_permission(self, request, view, obj):
+        if request.method in SAFE_METHODS:
+            return True
+        return is_staff_member(request.user) or obj.author_id == getattr(request.user, 'id', None)
+
+
+class IsRegisteredOrReadOnly(BasePermission):
+    """Anyone may browse; listing a car requires the same verified account renting does.
+
+    Unlike `IsRegisteredUser`, reads stay open — `CarModelViewSet` has to keep serving
+    anonymous `GET /cars`, only `POST`/`PATCH`/`DELETE` need a real account behind them.
+    """
+
+    message = 'You need to finish registration before listing a car.'
+
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS:
+            return True
+        user = request.user
+        if not (user and user.is_authenticated):
+            return False
+        return is_staff_member(user) or (user.is_active and user.is_registered)
+
+
 class IsRegisteredUser(BasePermission):
     def has_permission(self, request, view):
         user = request.user

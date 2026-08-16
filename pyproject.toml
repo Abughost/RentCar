@@ -10,13 +10,29 @@ dependencies = [
     "django-storages[s3]>=1.14.6",
     "django[argon2]>=5.2.7",
     "djangorestframework-simplejwt>=5.5.1",
-    "dotenv>=0.9.9",
     "drf-spectacular>=0.28.0",
-    "flake8>=6.1.0",
-    "isort>=6.1.0",
+    "gunicorn>=23.0.0",
     "minio-storage>=0.1.5",
     "pillow>=11.3.0",
     "psycopg2-binary>=2.9.10",
+    # The PyPI package is `python-dotenv`; the bare `dotenv` name is a different, unmaintained
+    # project that only happens to expose a compatible shim.
+    "python-dotenv>=1.0.1",
     "redis>=6.4.0",
+    "whitenoise[brotli]>=6.7.0",
+]
+
+[dependency-groups]
+dev = [
+    "flake8>=6.1.0",
+    "isort>=6.1.0",
     "ruff>=0.14.0",
 ]
+
+[tool.isort]
+# Django writes migrations for us; reformatting them creates diff noise for no gain.
+# Mirrors the `exclude` list in .flake8.
+skip_glob = ["*/migrations/*", ".venv/*"]
+line_length = 120
+multi_line_output = 5
+include_trailing_comma = true

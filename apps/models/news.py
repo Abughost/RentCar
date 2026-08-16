@@ -1,4 +1,4 @@
-from django.db.models import CharField, ImageField, ForeignKey, CASCADE
+from django.db.models import CASCADE, CharField, ForeignKey, ImageField
 from django_ckeditor_5.fields import CKEditor5Field
 
 from apps.models.base import CreatedBaseModel
