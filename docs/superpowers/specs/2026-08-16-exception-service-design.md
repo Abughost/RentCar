@@ -72,6 +72,7 @@ DRF already carries a code on every exception — `APIException.default_code`, r
 |---|---|---|
 | serializer `ValidationError` | `validation_error` | 400 |
 | `OTPError` (`apps/utils.py:16`) | `otp_error` | 400 |
+| `ResendTooSoon` (new, see below) | `resend_too_soon` | 429 |
 | `NotAuthenticated` | `not_authenticated` | 401 |
 | `AuthenticationFailed` | `authentication_failed` | 401 |
 | `PermissionDenied` | `permission_denied` | 403 |
@@ -117,13 +118,44 @@ envelope to `code: "server_error"`. That fallback is required regardless — for
 an nginx error page, or a dropped connection — so no second mechanism is being built to cover
 the 500 case.
 
+### Hand-built error responses bypass the handler
+
+An exception handler only sees exceptions. Two places build an error response by hand and
+return it, so they would keep their old shape while everything around them changed:
+
+**`apps/views.py:287` — the 429 resend throttle.** Must move to an exception, or it silently
+regresses. `SendCodeAPIView` returns `{"message": "Please wait 45 seconds…", "retry_after": 45}`
+without raising, so `parseError` would find no envelope, fall back to `server_error`, and
+`Register.jsx`'s resend button would lose the one thing the customer needs — how long to wait.
+A `ResendTooSoon(APIException)` alongside `Conflict` in `views.py` fixes it and carries
+`retry_after` in `details`.
+
+**`apps/views.py:379` — the health probe's 503.** Deliberately left alone. `{"status":
+"degraded", "database": "ok", "cache": "error"}` is a diagnostic document read by a load
+balancer, not a sentence for a person, and `apps/tests/test_health.py` asserts that shape.
+"Every error uses the envelope" means every error a *client* has to display; the probe is not
+one.
+
 ### Files
 
 | File | Change |
 |---|---|
-| `apps/exceptions.py` | **new** — `exception_handler(exc, context)` plus the `_first_message` / `_details` helpers. |
+| `apps/exceptions.py` | **new** — `exception_handler(exc, context)` plus the `_code_for` / `_first_message` / `_details` helpers. |
+| `apps/utils.py:16` | `OTPError` gains `default_code = 'otp_error'` — it inherits `APIException`'s generic `'error'` today. |
+| `apps/views.py` | **new** `ResendTooSoon(APIException)` next to `Conflict`; `SendCodeAPIView.post` raises it instead of returning a 429 by hand. |
 | `root/settings/local.py` | add `'EXCEPTION_HANDLER': 'apps.exceptions.exception_handler'` to `REST_FRAMEWORK` (line 166). |
 | `root/settings/prod.py` | none — line 92 already spreads `**REST_FRAMEWORK`. |
+
+`Conflict` and `OTPError` stay where they are. The codebase defines exceptions at their use
+site, and consolidating all three into `apps/exceptions.py` is churn this change does not need.
+
+### `exc.get_codes()` is unsafe here
+
+The obvious way to read a code is DRF's own `exc.get_codes()`. It cannot be used: it walks the
+detail and reads `.code` off each leaf, an attribute only `ErrorDetail` has. `OTPError` assigns
+a plain dict holding real ints (that is the entire point of the class), so `get_codes()` raises
+`AttributeError` on it. The handler reads the `default_code` class attribute instead, which is
+always present.
 
 ### Tests
 
@@ -136,9 +168,21 @@ directly, so the settings wiring is covered too:
 3. Unauthenticated request to a protected endpoint → `not_authenticated`, 401.
 4. `Conflict` from the double-booking path → `conflict`, 409.
 5. Unknown car id → `not_found`, 404.
-6. Every one of the above has all four keys, and `details` is a dict.
+6. `ResendTooSoon` → `resend_too_soon`, 429, `details.retry_after` is an **int**.
+7. Every one of the above has all four keys, and `details` is a dict.
 
 TDD: these tests are written first and fail before `apps/exceptions.py` exists.
+
+The OTP and resend tests touch Redis (`CACHES` points at a real server, and the suite already
+depends on it — `test_health` asserts the cache probe returns `ok`). They clean up with
+`clear_login_cache(email)` from `apps/utils.py`, never `cache.clear()`: the cache has no
+`KEY_PREFIX` and points at db 0, so a flush would take the developer's own data with it.
+
+**Regression check:** no existing test asserts on an error response *body* — every error
+assertion in `apps/tests/` is on `status_code` alone, except
+`test_rental_race.py:test_the_conflict_explains_itself`, which does a substring match on
+`str(res.data)` and still passes because the message survives inside the envelope. The full
+78-test suite is the gate.
 
 ## Part 2 — Frontend: ExceptionService
 
@@ -256,8 +300,15 @@ sign-up flow exists to catch exactly this.
 
 ### Verification
 
-`RentCar_UI` has no test runner (`package.json` lists no vitest or jest), and adding one is not
-in scope for this change. The frontend is verified in the browser through the dev server:
+`RentCar_UI` has no test runner and this change does not add a dependency to introduce one.
+`parseError` is nonetheless pure, branchy logic — exactly the code that should not be verified
+by clicking — so it is covered by `src/api/client.test.js` run through **`node --test`**, which
+ships with Node and needs nothing installed. `package.json` gains `"test": "node --test"`.
+`client.js` is already an ESM module and touches `localStorage` only inside function bodies, so
+it imports cleanly under Node.
+
+The rest — the toast, the theming, the opt-outs — is verified in the browser through the dev
+server:
 
 1. Stop the backend → a page load shows the `network_error` toast.
 2. Submit the sign-in form with a wrong password → inline error, **no** toast.
