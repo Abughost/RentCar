@@ -1,6 +1,6 @@
 from django.db.models import (
-    CASCADE, BooleanField, CharField, DateField, ForeignKey, ImageField, IntegerField, ManyToManyField, OneToOneField,
-    TextChoices,
+    CASCADE, BooleanField, CharField, DateField, DecimalField, ForeignKey, ImageField, IntegerField,
+    ManyToManyField, OneToOneField, PositiveSmallIntegerField, TextChoices,
 )
 from django_ckeditor_5.fields import CKEditor5Field
 
@@ -52,6 +52,15 @@ class Car(CreatedBaseModel):
         AUTOMATIC = 'automatic', 'Automatic'
 
     model = CharField(max_length=100)
+    # 'UNSET' rather than a plausible-looking placeholder: a real plate cannot be invented,
+    # and rows predating this column have to be visibly incomplete rather than quietly wrong.
+    plate = CharField(max_length=20, default='UNSET')
+    seats = PositiveSmallIntegerField(default=5)
+    # Where the car actually sits, for the "cars within 2 km" search. Nullable because every
+    # existing row predates it; a car without coordinates is simply absent from proximity
+    # results and still appears in an unfiltered listing.
+    latitude = DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     brand = ForeignKey('CarBrand', CASCADE, related_name='brand')
     category = ForeignKey('CarCategory', CASCADE, related_name='type')
     color = ForeignKey('CarColor', CASCADE, related_name='color')

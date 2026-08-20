@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from django.db.models import Avg
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework.fields import (
     CurrentUserDefault, HiddenField, ImageField, IntegerField, ListField, SerializerMethodField,
@@ -6,13 +9,53 @@ from rest_framework.fields import (
 from rest_framework.relations import PrimaryKeyRelatedField
 from rest_framework.serializers import CharField, ModelSerializer
 
-from apps.models import Car, CarBrand, CarCategory, CarImage, CarPrice, Feature
+from apps.models import Car, CarBrand, CarCategory, CarImage, CarPrice, Feature, Rental
 from apps.models.cars import CarColor
 
 
 def _round_rating(value):
     """None until a car has at least one review — never a plausible-looking guess."""
     return round(value, 1) if value is not None else None
+
+
+PLATE_REVEAL_WINDOW = timedelta(hours=1)
+
+
+def plate_visible_to(car, user):
+    """Who may read a car's number plate.
+
+    The design promises the plate "appears an hour before handover", so it is withheld from
+    everyone but the host and a customer whose rental is about to start or already running.
+    A cancelled booking reveals nothing — cancelling really does end the relationship.
+    """
+    if not (user and user.is_authenticated):
+        return False
+    if car.author_id == user.id:
+        return True
+
+    now = timezone.now()
+    return Rental.objects.filter(
+        car=car,
+        user__user=user,
+        pick_up_data_time__lte=now + PLATE_REVEAL_WINDOW,
+        drop_of_data_time__gte=now,
+    ).exclude(status=Rental.Status.CANCELLED).exists()
+
+
+class PlateFieldMixin:
+    """Adds `plate` to the output only for readers entitled to it.
+
+    `to_representation` rather than a SerializerMethodField: a method field would always emit
+    the key, and what the design calls for is the field being absent, not null. An absent key
+    cannot be mistaken for "this car has no plate".
+    """
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        user = getattr(self.context.get('request'), 'user', None)
+        if plate_visible_to(instance, user):
+            data['plate'] = instance.plate
+        return data
 
 
 class CarPriceModelSerializer(ModelSerializer):
@@ -51,7 +94,7 @@ class CarImageModelSerializer(ModelSerializer):
         fields = 'image',
 
 
-class CarModelSerializer(ModelSerializer):
+class CarModelSerializer(PlateFieldMixin, ModelSerializer):
     daily_price = SerializerMethodField()
     rating = SerializerMethodField()
     features = CarFeatureModelSerializer(many=True)
@@ -61,7 +104,8 @@ class CarModelSerializer(ModelSerializer):
     class Meta:
         model = Car
         fields = ('id', 'model', 'brand', 'author', 'daily_price', 'rating', 'is_available',
-                  'deposit', 'limit_km', 'fuel_type', 'transmission_type', 'features')
+                  'deposit', 'limit_km', 'seats', 'latitude', 'longitude',
+                  'fuel_type', 'transmission_type', 'features')
 
     def get_daily_price(self, obj) -> int:
         # `price` is a reverse one-to-one accessor: it raises when unset, but that exception
@@ -75,7 +119,7 @@ class CarModelSerializer(ModelSerializer):
         return _round_rating(getattr(obj, 'rating', None))
 
 
-class CarDetailModelSerializer(ModelSerializer):
+class CarDetailModelSerializer(PlateFieldMixin, ModelSerializer):
     brand = CharField(source='brand.name')
     # Still named `prices` for the front end, which already unwraps either shape (see
     # lib/pricing.js's priceRow) — but a car has exactly one price row, so this is that one
@@ -90,6 +134,7 @@ class CarDetailModelSerializer(ModelSerializer):
     class Meta:
         model = Car
         fields = ('id', 'model', 'brand', 'prices', 'rating',
+                  'seats', 'latitude', 'longitude',
                   'features', 'similar_cars',
                   'images', 'author')
         lookup_fields = 'id', 'model'
@@ -137,6 +182,7 @@ class CarWriteSerializer(ModelSerializer):
         model = Car
         fields = (
             'id', 'model', 'brand', 'category', 'color', 'year', 'deposit', 'limit_km',
+            'plate', 'seats', 'latitude', 'longitude',
             'fuel_type', 'transmission_type', 'is_available', 'author', 'features', 'images',
             'daily_price', 'one_to_three_day', 'three_to_seven_day', 'seven_to_half_month',
             'half_to_one_month',
