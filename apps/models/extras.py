@@ -1,6 +1,4 @@
-from django.db.models import (
-    CASCADE, PROTECT, BooleanField, CharField, ForeignKey, PositiveIntegerField, SlugField,
-)
+from django.db.models import CASCADE, PROTECT, BooleanField, CharField, ForeignKey, PositiveIntegerField, SlugField
 
 from apps.models.base import UUIDBaseModel
 

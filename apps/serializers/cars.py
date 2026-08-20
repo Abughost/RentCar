@@ -138,12 +138,13 @@ class CarDetailModelSerializer(PlateFieldMixin, ModelSerializer):
     images = CarImageModelSerializer(many=True)
     similar_cars = SerializerMethodField()
     rating = SerializerMethodField()
+    owner = SerializerMethodField()
     author = HiddenField(default=CurrentUserDefault())
 
     class Meta:
         model = Car
         fields = ('id', 'model', 'brand', 'prices', 'rating',
-                  'seats', 'latitude', 'longitude',
+                  'seats', 'latitude', 'longitude', 'owner',
                   'features', 'similar_cars',
                   'images', 'author')
         lookup_fields = 'id', 'model'
@@ -162,6 +163,16 @@ class CarDetailModelSerializer(PlateFieldMixin, ModelSerializer):
     @extend_schema_field(float)
     def get_rating(self, obj):
         return _round_rating(getattr(obj, 'rating', None))
+
+    def get_owner(self, obj):
+        """Trust figures for the host, all read off data we already hold.
+
+        Imported inside the method: apps.stats imports models, and pulling it in at module
+        scope closes an import cycle through apps.serializers.
+        """
+        from apps.stats import owner_stats
+
+        return {'name': obj.author.get_username(), **owner_stats(obj.author)}
 
 
 class CarWriteSerializer(ModelSerializer):

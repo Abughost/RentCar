@@ -5,9 +5,8 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from apps.views import (
     CarBrandListCreateAPIView, CarBrandUpdateDestroyAPIView, CarCategoryRetrieveUpdateDestroyAPIView,
     CarColorListCreateAPIView, CarModelViewSet, CarTypeListCreateAPIView, CheckUserLogin, ExtraListAPIView,
-    HealthAPIView,
-    HostRentalListAPIView, LoginAPIView, NewsModelViewSet, RentCarHistoryListAPIView, RentCarListCreateApiView,
-    RentalQuoteAPIView, RentCarRetrieveDestroyAPIView, SendCodeAPIView, StationListAPIView,
+    HealthAPIView, HostRentalListAPIView, LoginAPIView, NewsModelViewSet, RentalQuoteAPIView, RentCarHistoryListAPIView,
+    RentCarListCreateApiView, RentCarRetrieveDestroyAPIView, SendCodeAPIView, StationListAPIView,
     ThreadListCreateAPIView, ThreadMessageListCreateAPIView, UserProfileCreateAPIView, VerifyCodeAPIView,
 )
 

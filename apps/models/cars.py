@@ -1,6 +1,6 @@
 from django.db.models import (
-    CASCADE, BooleanField, CharField, DateField, DecimalField, ForeignKey, ImageField, IntegerField,
-    ManyToManyField, OneToOneField, PositiveSmallIntegerField, TextChoices,
+    CASCADE, BooleanField, CharField, DateField, DecimalField, ForeignKey, ImageField, IntegerField, ManyToManyField,
+    OneToOneField, PositiveSmallIntegerField, TextChoices,
 )
 from django_ckeditor_5.fields import CKEditor5Field
 
