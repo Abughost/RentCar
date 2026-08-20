@@ -7,10 +7,13 @@ from rest_framework import status
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.generics import DestroyAPIView, ListAPIView, ListCreateAPIView, RetrieveAPIView
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from apps.models import Rental, UserProfile
+from apps.models import Extra, Rental, UserProfile
 from apps.permissions import IsRegisteredUser
-from apps.serializers import HostRentalSerializer, RentModelSerializer
+from apps.pricing import quote_rental
+from apps.serializers import HostRentalSerializer, RentalQuoteSerializer, RentModelSerializer
 
 logger = logging.getLogger(__name__)
 
@@ -125,3 +128,40 @@ class HostRentalListAPIView(ListAPIView):
             ).exclude(status=Rental.Status.CANCELLED)
 
         return qs
+
+
+@extend_schema(tags=['Rentals'])
+class RentalQuoteAPIView(APIView):
+    """Price a booking without making one.
+
+    The checkout screen shows a total before the customer commits. Letting the app compute
+    that total itself is how the figure on screen and the figure charged drift apart, so it
+    asks here and the same `quote_rental` answers both this and the booking that follows.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = RentalQuoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        extras = Extra.objects.filter(code__in=data['extra_codes'], is_active=True)
+        quote = quote_rental(
+            getattr(data['car'], 'price', None),
+            data['pick_up_data_time'],
+            data['drop_of_data_time'],
+            cover=data['cover'],
+            extra_rates=[e.price_per_day for e in extras],
+        )
+
+        return Response({
+            'days': quote.days,
+            'daily_rate': quote.daily_rate,
+            'base_total': quote.base_total,
+            'cover_total': quote.cover_total,
+            'extras_total': quote.extras_total,
+            'subtotal': quote.subtotal,
+            'tax': quote.tax,
+            'total_price': quote.total_price,
+        })

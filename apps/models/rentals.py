@@ -23,6 +23,11 @@ class Rental(CreatedBaseModel):
         CASH = 'cash', 'Cash'
         CARD = 'card', 'Card'
 
+    class Cover(TextChoices):
+        STANDARD = 'standard', 'Standard'
+        ZERO = 'zero', 'Zero excess'
+        OWN = 'own', 'Own cover'
+
     class Status(TextChoices):
         CONFIRMED = 'confirmed', 'Confirmed'
         ACTIVE = 'active', 'Active'
@@ -43,6 +48,12 @@ class Rental(CreatedBaseModel):
     # browser runs the same arithmetic to show a total, but these are the figures of record —
     # a client that names its own price is exactly what this exists to stop.
     daily_rate = PositiveIntegerField(default=0)
+    # Damage cover and the extras catalogue used to be front-end fictions with nothing behind
+    # them; both are modelled now, so the checkout screen's three sections all price for real.
+    cover = CharField(max_length=10, choices=Cover.choices, default=Cover.STANDARD)
+    cover_total = PositiveIntegerField(default=0)
+    extras_total = PositiveIntegerField(default=0)
+    tax = PositiveIntegerField(default=0)
     total_price = PositiveIntegerField(default=0)
 
     class Meta:

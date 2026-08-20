@@ -4,9 +4,11 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.views import (
     CarBrandListCreateAPIView, CarBrandUpdateDestroyAPIView, CarCategoryRetrieveUpdateDestroyAPIView,
-    CarColorListCreateAPIView, CarModelViewSet, CarTypeListCreateAPIView, CheckUserLogin, HealthAPIView,
+    CarColorListCreateAPIView, CarModelViewSet, CarTypeListCreateAPIView, CheckUserLogin, ExtraListAPIView,
+    HealthAPIView,
     HostRentalListAPIView, LoginAPIView, NewsModelViewSet, RentCarHistoryListAPIView, RentCarListCreateApiView,
-    RentCarRetrieveDestroyAPIView, SendCodeAPIView, StationListAPIView, UserProfileCreateAPIView, VerifyCodeAPIView,
+    RentalQuoteAPIView, RentCarRetrieveDestroyAPIView, SendCodeAPIView, StationListAPIView,
+    UserProfileCreateAPIView, VerifyCodeAPIView,
 )
 
 router = DefaultRouter(trailing_slash=False)
@@ -31,11 +33,13 @@ urlpatterns = [
     path('cars/category', CarTypeListCreateAPIView.as_view(), name='car_category'),
     path('cars/category/<str:name>', CarCategoryRetrieveUpdateDestroyAPIView.as_view(), name='car_category_detail'),
     path('cars/color', CarColorListCreateAPIView.as_view(), name='car_color'),
+    path('rentals/quote', RentalQuoteAPIView.as_view(), name='rental_quote'),
     path('rentals/history', RentCarHistoryListAPIView.as_view(), name='rents_history'),
     path('host/rentals', HostRentalListAPIView.as_view(), name='host_rentals'),
 
     # places
     path('stations', StationListAPIView.as_view(), name='stations'),
+    path('extras', ExtraListAPIView.as_view(), name='extras'),
 
     path('', include(router.urls)),
 ]

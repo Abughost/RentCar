@@ -75,4 +75,8 @@ class QuoteRentalTests(SimpleTestCase):
 
         self.assertEqual(quote.days, 5)
         self.assertEqual(quote.daily_rate, 80)
-        self.assertEqual(quote.total_price, 400)
+        self.assertEqual(quote.base_total, 400)
+        # `total_price` carries the 9% local tax since cover and extras were modelled; the
+        # car's own cost is `base_total`.
+        self.assertEqual(quote.tax, 36)
+        self.assertEqual(quote.total_price, 436)

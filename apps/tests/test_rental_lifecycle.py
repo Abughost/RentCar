@@ -46,20 +46,23 @@ class RentalPricingTests(APITestCase):
     def test_the_server_stores_the_total_it_computed(self):
         self.book(length_days=5)
 
-        self.assertEqual(Rental.objects.get().total_price, 500)
+        # 5 days at 100, plus the 9% local tax that arrived with cover and extras.
+        rental = Rental.objects.get()
+        self.assertEqual(rental.tax, 45)
+        self.assertEqual(rental.total_price, 545)
 
     def test_a_price_sent_by_the_client_is_ignored(self):
         """The whole point: the browser must not be able to name its own price."""
         self.book(length_days=5, total_price=1, daily_rate=1)
 
         rental = Rental.objects.get()
-        self.assertEqual(rental.total_price, 500)
+        self.assertEqual(rental.total_price, 545)
         self.assertEqual(rental.daily_rate, 100)
 
     def test_the_total_is_returned_to_the_caller(self):
         res = self.book(length_days=5)
 
-        self.assertEqual(res.data['total_price'], 500)
+        self.assertEqual(res.data['total_price'], 545)
 
 
 class RentalCancellationTests(APITestCase):

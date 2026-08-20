@@ -6,10 +6,10 @@ from apps.views.cars import (
 from apps.views.health import HealthAPIView
 from apps.views.news import NewsModelViewSet
 from apps.views.rentals import (
-    Conflict, HostRentalListAPIView, OwnRentalsMixin, RentCarHistoryListAPIView, RentCarListCreateApiView,
-    RentCarRetrieveDestroyAPIView,
+    Conflict, HostRentalListAPIView, OwnRentalsMixin, RentalQuoteAPIView, RentCarHistoryListAPIView,
+    RentCarListCreateApiView, RentCarRetrieveDestroyAPIView,
 )
-from apps.views.stations import StationListAPIView
+from apps.views.stations import ExtraListAPIView, StationListAPIView
 from apps.views.user import UserProfileCreateAPIView
 
 __all__ = ['HealthAPIView',
@@ -18,6 +18,6 @@ __all__ = ['HealthAPIView',
            'CarModelViewSet', 'CarBrandListCreateAPIView', 'CarBrandUpdateDestroyAPIView',
            'CarTypeListCreateAPIView', 'CarCategoryRetrieveUpdateDestroyAPIView', 'CarColorListCreateAPIView',
            'Conflict', 'OwnRentalsMixin', 'RentCarListCreateApiView', 'RentCarRetrieveDestroyAPIView',
-           'RentCarHistoryListAPIView', 'HostRentalListAPIView',
+           'RentCarHistoryListAPIView', 'HostRentalListAPIView', 'RentalQuoteAPIView',
            'NewsModelViewSet',
-           'StationListAPIView']
+           'StationListAPIView', 'ExtraListAPIView']

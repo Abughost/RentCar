@@ -2,8 +2,8 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny
 
-from apps.models import Station
-from apps.serializers import StationModelSerializer
+from apps.models import Extra, Station
+from apps.serializers import ExtraModelSerializer, StationModelSerializer
 
 
 @extend_schema(tags=['Stations'], auth=[])
@@ -20,3 +20,13 @@ class StationListAPIView(ListAPIView):
         if city:
             qs = qs.filter(city__iexact=city)
         return qs
+
+
+@extend_schema(tags=['Extras'], auth=[])
+class ExtraListAPIView(ListAPIView):
+    """The add-on catalogue the checkout screen renders."""
+
+    queryset = Extra.objects.filter(is_active=True)
+    serializer_class = ExtraModelSerializer
+    permission_classes = [AllowAny]
+    pagination_class = None
