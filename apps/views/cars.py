@@ -1,13 +1,15 @@
 from django.db.models import Avg
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema, extend_schema_view
-from rest_framework.exceptions import NotAuthenticated
+from rest_framework.exceptions import NotAuthenticated, ValidationError
 from rest_framework.filters import SearchFilter
 from rest_framework.generics import DestroyAPIView, ListCreateAPIView, UpdateAPIView
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
+from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
 from apps.filters import CarPriceFilter
+from apps.geo import bounding_box, haversine_km, parse_near
 from apps.models import Car, CarBrand, CarCategory
 from apps.models.cars import CarColor
 from apps.paginations import CustomCursorPagination
@@ -45,6 +47,40 @@ class CarModelViewSet(ModelViewSet):
     permission_classes = [IsRegisteredOrReadOnly, IsOwnerOrStaffOrReadOnly]
     pagination_class = CustomCursorPagination
 
+    DEFAULT_RADIUS_KM = 2.0
+    MAX_RADIUS_KM = 500.0
+
+    def _near_params(self):
+        """The validated `?near=` / `?radius_km=` pair, or None when `near` was not sent.
+
+        Every failure here is a 400 with a field error. An unvalidated query parameter
+        answering 500 is the bug the 2026-08-16 audit found in search, and this is the same
+        shape of parameter.
+        """
+        raw = self.request.query_params.get('near')
+        if not raw:
+            return None
+
+        try:
+            lat, lon = parse_near(raw)
+        except ValueError as err:
+            raise ValidationError({'near': str(err)})
+
+        raw_radius = self.request.query_params.get('radius_km')
+        if raw_radius in (None, ''):
+            radius = self.DEFAULT_RADIUS_KM
+        else:
+            try:
+                radius = float(raw_radius)
+            except (TypeError, ValueError):
+                raise ValidationError({'radius_km': 'radius_km must be a number.'})
+
+        if radius <= 0 or radius > self.MAX_RADIUS_KM:
+            raise ValidationError(
+                {'radius_km': f'radius_km must be above 0 and at most {self.MAX_RADIUS_KM}.'})
+
+        return lat, lon, radius
+
     def get_queryset(self):
         qs = super().get_queryset()
 
@@ -60,7 +96,44 @@ class CarModelViewSet(ModelViewSet):
                 raise NotAuthenticated('Sign in to see your own listings.')
             return qs.filter(author=user)
 
-        return qs.filter(is_available=True)
+        qs = qs.filter(is_available=True)
+
+        near = self._near_params()
+        if near is None:
+            return qs
+
+        lat, lon, radius = near
+        min_lat, max_lat, min_lon, max_lon = bounding_box(lat, lon, radius)
+        # The box is what keeps the row count sane; `list` then refines it to a real circle.
+        # A car with no coordinates drops out here rather than being guessed at.
+        return qs.filter(
+            latitude__isnull=False, longitude__isnull=False,
+            latitude__gte=min_lat, latitude__lte=max_lat,
+            longitude__gte=min_lon, longitude__lte=max_lon,
+        )
+
+    def list(self, request, *args, **kwargs):
+        """A proximity search answers as one unpaginated page, sorted nearest first.
+
+        Cursor pagination cannot order by a value the database does not hold, and the design
+        asks "{n} cars within 2 km" — a bounded neighbourhood rather than a catalogue.
+        MAX_RADIUS_KM is what stops that from becoming the whole fleet.
+        """
+        near = self._near_params()
+        if near is None:
+            return super().list(request, *args, **kwargs)
+
+        lat, lon, radius = near
+        rows = []
+        for car in self.filter_queryset(self.get_queryset()):
+            distance = haversine_km(lat, lon, car.latitude, car.longitude)
+            if distance <= radius:
+                car.distance_km = round(distance, 1)
+                rows.append(car)
+        rows.sort(key=lambda c: c.distance_km)
+
+        serializer = self.get_serializer(rows, many=True)
+        return Response({'next_page': None, 'previous_page': None, 'data': serializer.data})
 
     def get_serializer_class(self):
         if self.action == 'list':

@@ -118,6 +118,15 @@ class CarModelSerializer(PlateFieldMixin, ModelSerializer):
         # `rating` is the `Avg('reviews__stars')` the viewset annotates the queryset with.
         return _round_rating(getattr(obj, 'rating', None))
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Set by CarModelViewSet.list only for a proximity search, so a plain listing never
+        # implies a distance it did not measure.
+        distance = getattr(instance, 'distance_km', None)
+        if distance is not None:
+            data['distance_km'] = distance
+        return data
+
 
 class CarDetailModelSerializer(PlateFieldMixin, ModelSerializer):
     brand = CharField(source='brand.name')
