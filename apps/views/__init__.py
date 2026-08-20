@@ -4,6 +4,7 @@ from apps.views.cars import (
     CarColorListCreateAPIView, CarModelViewSet, CarTypeListCreateAPIView,
 )
 from apps.views.health import HealthAPIView
+from apps.views.messaging import ThreadListCreateAPIView, ThreadMessageListCreateAPIView
 from apps.views.news import NewsModelViewSet
 from apps.views.rentals import (
     Conflict, HostRentalListAPIView, OwnRentalsMixin, RentalQuoteAPIView, RentCarHistoryListAPIView,
@@ -20,4 +21,5 @@ __all__ = ['HealthAPIView',
            'Conflict', 'OwnRentalsMixin', 'RentCarListCreateApiView', 'RentCarRetrieveDestroyAPIView',
            'RentCarHistoryListAPIView', 'HostRentalListAPIView', 'RentalQuoteAPIView',
            'NewsModelViewSet',
-           'StationListAPIView', 'ExtraListAPIView']
+           'StationListAPIView', 'ExtraListAPIView',
+           'ThreadListCreateAPIView', 'ThreadMessageListCreateAPIView']

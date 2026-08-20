@@ -8,7 +8,7 @@ from apps.views import (
     HealthAPIView,
     HostRentalListAPIView, LoginAPIView, NewsModelViewSet, RentCarHistoryListAPIView, RentCarListCreateApiView,
     RentalQuoteAPIView, RentCarRetrieveDestroyAPIView, SendCodeAPIView, StationListAPIView,
-    UserProfileCreateAPIView, VerifyCodeAPIView,
+    ThreadListCreateAPIView, ThreadMessageListCreateAPIView, UserProfileCreateAPIView, VerifyCodeAPIView,
 )
 
 router = DefaultRouter(trailing_slash=False)
@@ -40,6 +40,10 @@ urlpatterns = [
     # places
     path('stations', StationListAPIView.as_view(), name='stations'),
     path('extras', ExtraListAPIView.as_view(), name='extras'),
+
+    # messaging
+    path('threads', ThreadListCreateAPIView.as_view(), name='threads'),
+    path('threads/<uuid:pk>/messages', ThreadMessageListCreateAPIView.as_view(), name='thread_messages'),
 
     path('', include(router.urls)),
 ]

@@ -4,6 +4,7 @@ from apps.serializers.cars import (
     CarModelSerializer, CarWriteSerializer,
 )
 from apps.serializers.extras import ExtraModelSerializer
+from apps.serializers.messaging import MessageModelSerializer, ThreadModelSerializer
 from apps.serializers.news import NewsModelSerializer
 from apps.serializers.rentals import HostRentalSerializer, RentalQuoteSerializer, RentModelSerializer
 from apps.serializers.stations import StationModelSerializer
@@ -14,4 +15,5 @@ __all__ = ['CarModelSerializer', 'CarDetailModelSerializer', 'CarWriteSerializer
            'RentModelSerializer', 'HostRentalSerializer', 'RentalQuoteSerializer', 'LoginSerializer',
            'SendCodeSerializer', 'VerifyCodeSerializer',
            'UserModelSerializer', 'VerifiedUserModelSerializer',
-           'NewsModelSerializer', 'StationModelSerializer', 'ExtraModelSerializer']
+           'NewsModelSerializer', 'StationModelSerializer', 'ExtraModelSerializer',
+           'ThreadModelSerializer', 'MessageModelSerializer']
