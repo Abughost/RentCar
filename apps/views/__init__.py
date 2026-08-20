@@ -9,6 +9,7 @@ from apps.views.rentals import (
     Conflict, HostRentalListAPIView, OwnRentalsMixin, RentCarHistoryListAPIView, RentCarListCreateApiView,
     RentCarRetrieveDestroyAPIView,
 )
+from apps.views.stations import StationListAPIView
 from apps.views.user import UserProfileCreateAPIView
 
 __all__ = ['HealthAPIView',
@@ -18,4 +19,5 @@ __all__ = ['HealthAPIView',
            'CarTypeListCreateAPIView', 'CarCategoryRetrieveUpdateDestroyAPIView', 'CarColorListCreateAPIView',
            'Conflict', 'OwnRentalsMixin', 'RentCarListCreateApiView', 'RentCarRetrieveDestroyAPIView',
            'RentCarHistoryListAPIView', 'HostRentalListAPIView',
-           'NewsModelViewSet']
+           'NewsModelViewSet',
+           'StationListAPIView']

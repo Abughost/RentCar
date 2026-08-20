@@ -6,7 +6,7 @@ from apps.views import (
     CarBrandListCreateAPIView, CarBrandUpdateDestroyAPIView, CarCategoryRetrieveUpdateDestroyAPIView,
     CarColorListCreateAPIView, CarModelViewSet, CarTypeListCreateAPIView, CheckUserLogin, HealthAPIView,
     HostRentalListAPIView, LoginAPIView, NewsModelViewSet, RentCarHistoryListAPIView, RentCarListCreateApiView,
-    RentCarRetrieveDestroyAPIView, SendCodeAPIView, UserProfileCreateAPIView, VerifyCodeAPIView,
+    RentCarRetrieveDestroyAPIView, SendCodeAPIView, StationListAPIView, UserProfileCreateAPIView, VerifyCodeAPIView,
 )
 
 router = DefaultRouter(trailing_slash=False)
@@ -33,6 +33,9 @@ urlpatterns = [
     path('cars/color', CarColorListCreateAPIView.as_view(), name='car_color'),
     path('rentals/history', RentCarHistoryListAPIView.as_view(), name='rents_history'),
     path('host/rentals', HostRentalListAPIView.as_view(), name='host_rentals'),
+
+    # places
+    path('stations', StationListAPIView.as_view(), name='stations'),
 
     path('', include(router.urls)),
 ]
