@@ -4,11 +4,9 @@ Everything here is either a hardening step `manage.py check --deploy` asks for, 
 against a misconfiguration that would otherwise only surface once the site is public.
 """
 
-import os
-
 from django.core.exceptions import ImproperlyConfigured
 
-from .local import *  # noqa: F401,F403
+from root.settings.local import *  # noqa: F401,F403
 
 DEBUG = False
 

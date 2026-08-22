@@ -376,7 +376,7 @@ class OTPError(APIException):
 
 - [ ] **Step 5: Wire the handler into settings**
 
-In `root/settings/local.py`, add one line to the `REST_FRAMEWORK` dict at line 166. `prod.py:92`
+In `../../../root/settings/local.py`, add one line to the `REST_FRAMEWORK` dict at line 166. `prod.py:92`
 already spreads `**REST_FRAMEWORK`, so it inherits this with no change of its own:
 
 ```python

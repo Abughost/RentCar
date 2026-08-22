@@ -143,7 +143,7 @@ one.
 | `apps/exceptions.py` | **new** — `exception_handler(exc, context)` plus the `_code_for` / `_first_message` / `_details` helpers. |
 | `apps/utils.py:16` | `OTPError` gains `default_code = 'otp_error'` — it inherits `APIException`'s generic `'error'` today. |
 | `apps/views.py` | **new** `ResendTooSoon(APIException)` next to `Conflict`; `SendCodeAPIView.post` raises it instead of returning a 429 by hand. |
-| `root/settings/local.py` | add `'EXCEPTION_HANDLER': 'apps.exceptions.exception_handler'` to `REST_FRAMEWORK` (line 166). |
+| `../../../root/settings/local.py` | add `'EXCEPTION_HANDLER': 'apps.exceptions.exception_handler'` to `REST_FRAMEWORK` (line 166). |
 | `root/settings/prod.py` | none — line 92 already spreads `**REST_FRAMEWORK`. |
 
 `Conflict` and `OTPError` stay where they are. The codebase defines exceptions at their use

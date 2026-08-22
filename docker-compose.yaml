@@ -1,8 +1,21 @@
 services:
   backend_service:
     build: .
+    # Local dev credentials/settings module — see env/.env. Use a separate compose file
+    # (with env/.env.prod) for an actual production deployment.
     env_file:
-      - env/.env.prod
+      - env/.env
+    # env/.env's HOST/PORT values point at localhost + the published host ports, for the
+    # native `manage.py runserver` path. Inside the compose network "localhost" is this
+    # container itself, so backend_service needs the service names and container-internal
+    # ports instead — these override the env_file values above.
+    environment:
+      POSTGRES_HOST: postgres_service
+      POSTGRES_PORT: "5432"
+      REDIS_HOST: redis_service
+      REDIS_PORT: "6379"
+      MINIO_HOST: minio_service
+      MINIO_PORT: "9000"
     ports:
       - "8000:8000"
     restart: unless-stopped
@@ -34,11 +47,11 @@ services:
     # They are read via env_file rather than `${...}`: compose only interpolates `${...}`
     # from the shell or a .env beside this file, never from an env_file entry.
     env_file:
-      - env/.env.prod
-    # Not published to the host in production; only the app network needs it. Uncomment for
-    # local psql access.
-    # ports:
-    #   - "5442:5432"
+      - env/.env
+    # Published so a native `manage.py runserver` on the host (POSTGRES_HOST=localhost in
+    # env/.env) can reach it too, not just backend_service over the compose network.
+    ports:
+      - "5442:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -51,6 +64,8 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -65,8 +80,11 @@ services:
     # MINIO_ROOT_USER / MINIO_ROOT_PASSWORD live in the env file next to MINIO_USER /
     # MINIO_PASSWORD, which is what the Django settings read.
     env_file:
-      - env/.env.prod
+      - env/.env
     command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
     volumes:
       - minio_data:/data
     healthcheck:

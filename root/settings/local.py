@@ -1,4 +1,6 @@
+import logging
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -18,6 +20,8 @@ DEBUG = True
 
 ALLOWED_HOSTS = ['*']
 
+CORS_ALLOW_ALL_ORIGINS = True
+
 INSTALLED_APPS = (
     'jazzmin',
     'django.contrib.admin',
@@ -34,6 +38,7 @@ INSTALLED_APPS = (
     'apps',
 
     # third part apps
+    'corsheaders',
     'drf_spectacular',
     'rest_framework_simplejwt',
     'django_filters',
@@ -43,6 +48,7 @@ INSTALLED_APPS = (
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     "django.middleware.locale.LocaleMiddleware",  # i18n
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -367,6 +373,18 @@ OTP_DEBUG_PRINT = os.getenv('OTP_DEBUG_PRINT', 'False').strip().lower() in ('1',
 LOG_LEVEL = os.getenv('LOG_LEVEL', 'DEBUG' if DEBUG else 'INFO').upper()
 LOG_DIR = os.getenv('LOG_DIR', '').strip()
 
+
+class _MaxLevelFilter(logging.Filter):
+    """Caps a handler at max_level so it doesn't also catch what the stderr handler covers."""
+
+    def __init__(self, max_level):
+        super().__init__()
+        self.max_level = max_level
+
+    def filter(self, record):
+        return record.levelno <= self.max_level
+
+
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
@@ -382,10 +400,21 @@ LOGGING = {
     },
     'filters': {
         'require_debug_false': {'()': 'django.utils.log.RequireDebugFalse'},
+        'max_level_info': {'()': f'{__name__}._MaxLevelFilter', 'max_level': logging.INFO},
     },
     'handlers': {
+        # DEBUG/INFO -> stdout, so terminals that color stderr red (PyCharm, most shells)
+        # only paint real WARNING+/tracebacks red instead of every autoreload/DEBUG line.
         'console': {
             'class': 'logging.StreamHandler',
+            'stream': sys.stdout,
+            'filters': ['max_level_info'],
+            'formatter': 'simple' if DEBUG else 'verbose',
+        },
+        'console_err': {
+            'class': 'logging.StreamHandler',
+            'stream': sys.stderr,
+            'level': 'WARNING',
             'formatter': 'simple' if DEBUG else 'verbose',
         },
         # Tracebacks for unhandled 500s, to ADMINS. Inert until EMAIL_* and ADMINS are set,
@@ -399,34 +428,34 @@ LOGGING = {
     },
     'loggers': {
         'django': {
-            'handlers': ['console'],
+            'handlers': ['console', 'console_err'],
             'level': LOG_LEVEL,
             'propagate': False,
         },
         'django.request': {
-            'handlers': ['console', 'mail_admins'],
+            'handlers': ['console_err', 'mail_admins'],
             'level': 'WARNING',
             'propagate': False,
         },
         'django.security': {
-            'handlers': ['console', 'mail_admins'],
+            'handlers': ['console_err', 'mail_admins'],
             'level': 'WARNING',
             'propagate': False,
         },
         # Every SQL statement. Deafening, so it stays off unless explicitly asked for.
         'django.db.backends': {
-            'handlers': ['console'],
+            'handlers': ['console', 'console_err'],
             'level': os.getenv('SQL_LOG_LEVEL', 'WARNING').upper(),
             'propagate': False,
         },
         'apps': {
-            'handlers': ['console'],
+            'handlers': ['console', 'console_err'],
             'level': LOG_LEVEL,
             'propagate': False,
         },
     },
     'root': {
-        'handlers': ['console'],
+        'handlers': ['console', 'console_err'],
         'level': 'WARNING',
     },
 }
