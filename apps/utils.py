@@ -9,7 +9,7 @@ from django.core.validators import validate_email
 from rest_framework import status
 from rest_framework.exceptions import APIException, ValidationError
 
-# Every knob below comes from env/.env via settings, so the number of chances and the
+# Every knob below comes from .env via settings, so the number of chances and the
 # cool-off periods can be retuned without touching this module.
 
 

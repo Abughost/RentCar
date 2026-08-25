@@ -72,7 +72,7 @@ Uploaded media — car photos, brand logos, feature icons, news images — is st
 git clone https://github.com/Abughost/RentCar.git
 cd RentCar
 
-cp env/.env.example env/.env.prod   # then fill in the values
+cp .env.example .env   # then fill in the values, including DJANGO_SETTINGS_MODULE=root.settings.dev
 docker compose up --build
 ```
 
@@ -82,7 +82,7 @@ The API comes up on <http://localhost:8000>, the MinIO console on <http://localh
 
 ```bash
 uv sync
-cp env/.env.example env/.env        # then fill in the values
+cp .env.example .env                # then fill in the values; DJANGO_SETTINGS_MODULE=root.settings.local
 
 make mig                            # makemigrations + migrate
 make loaddata                       # seed brands, categories, colours, features, cars
@@ -120,10 +120,10 @@ RentCar/
 │   ├── filters.py         # CarPriceFilter
 │   ├── paginations.py     # CustomCursorPagination
 │   └── utils.py           # contact detection, code delivery, email
-├── root/                  # settings, URL conf, WSGI/ASGI entrypoints
-├── env/                   # .env / .env.example
+├── root/                  # settings package (local/dev/prod), URL conf, WSGI/ASGI entrypoints
 ├── docs/                  # 📚 the documentation package
 ├── media/                 # local media root (dev)
+├── .env.example           # tracked config template — cp to .env (gitignored)
 ├── docker-compose.yaml
 ├── Dockerfile
 └── Makefile

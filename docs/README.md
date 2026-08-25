@@ -62,7 +62,7 @@ When a change alters behaviour, update the matching document in the same pull re
 |---|---|
 | A model or a field | [DATA_MODEL.md](DATA_MODEL.md) |
 | A URL, serializer or permission class | [API.md](API.md) |
-| `root/settings.py` or an env variable | [CONFIGURATION.md](CONFIGURATION.md) |
+| `root/settings/` or an env variable | [CONFIGURATION.md](CONFIGURATION.md) |
 | `Dockerfile`, `docker-compose.yaml`, `entrypoint.sh` | [DEPLOYMENT.md](DEPLOYMENT.md) |
 | Project structure or a cross-cutting mechanism | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Fixed something listed in the review | Tick it off in [ROADMAP.md](ROADMAP.md) |

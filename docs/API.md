@@ -78,7 +78,7 @@ Existing customers skip both and go straight to `/auth/login`.
 
 #### Tunables
 
-Every limit below is read from `env/.env`, so it can be retuned without a code change. Durations
+Every limit below is read from `.env`, so it can be retuned without a code change. Durations
 are in seconds.
 
 | Variable | Default | What it controls |

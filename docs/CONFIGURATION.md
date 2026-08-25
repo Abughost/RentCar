@@ -6,15 +6,25 @@ Every knob in the project: environment variables, then the settings blocks that 
 
 ## How settings are loaded
 
-`root/settings.py` calls `load_dotenv('env/.env')` at import time, so:
+Settings are a package under `root/settings/`, not a single file: `local.py` is the shared base
+(every value comes from `os.getenv`, nothing is hardcoded per-environment), and `dev.py` / `prod.py`
+each start with `from .local import *` and layer their own differences on top.
 
-- the path is **relative to the working directory**, which means you must run `manage.py` from the
-  repository root;
-- the file lives at `env/.env`, and `env/.env.example` is the template;
-- Docker Compose instead injects `env/.env.prod` through `env_file:`, so a containerised run needs
-  that second file.
+`local.py` calls `load_dotenv(BASE_DIR / '.env')` at import time, so:
+
+- the path is **absolute**, resolved from the settings file's own location — `manage.py` no longer
+  has to be run from the repository root for the file to be found;
+- there is exactly one file, `.env`, at the project root, gitignored; `.env.example` is the tracked
+  template — `cp .env.example .env`;
+- Docker Compose reads the same `.env` through `env_file:`, so native runs and containerised runs
+  are never out of sync with each other.
 
 Anything already exported in the shell wins over the file.
+
+`DJANGO_SETTINGS_MODULE` is itself a variable in `.env` — `root.settings.local`, `root.settings.dev`
+or `root.settings.prod` — so switching environments is a matter of changing that one value, never a
+code change. `manage.py` defaults it to `root.settings.local` if unset; `root/wsgi.py` and
+`root/asgi.py` both default it to `root.settings.prod`.
 
 ---
 
@@ -26,9 +36,14 @@ Anything already exported in the shell wins over the file.
 |---|---|---|---|
 | `SECRET_KEY` | ✅ | `django-insecure-…` | Django's signing key. Generate one per environment; never reuse the example value. |
 
-⚠️ `DEBUG` is hard-coded to `True` and `ALLOWED_HOSTS` to `['*']` in `root/settings.py`. Both must
-become environment-driven before any public deployment — see
-[CODE_REVIEW.md](CODE_REVIEW.md) and [DEPLOYMENT.md](DEPLOYMENT.md#production-checklist).
+| `ALLOWED_HOSTS` | ✅ | `localhost,127.0.0.1` | Comma-separated. Read by `local.py`, so it applies under every settings module — empty means no host is allowed. |
+
+`prod.py` refuses to boot rather than serve a half-configured site: it raises `ImproperlyConfigured`
+on an empty `SECRET_KEY`, on the example key, on `OTP_DEBUG_PRINT`, and on an empty `ALLOWED_HOSTS`.
+That last one bites under compose — the container reads the project's `.env` through `env_file:`,
+and a missing `ALLOWED_HOSTS` there fails every gunicorn worker at boot while `migrate` and
+`seed_admin` still succeed, because management commands run under `local`. `127.0.0.1` has to be in
+the list: the compose healthcheck requests the health endpoint over loopback.
 
 ### Bootstrap admin account
 
@@ -65,14 +80,21 @@ an operator who changes it in the admin will not get it silently reset by the ne
 
 | Variable | Required | Example (native) | Example (compose) |
 |---|---|---|---|
-| `POSTGRES_NAME` | ✅ | `rent_car` | `rent_car` |
+| `POSTGRES_DB` | ✅ | `rent_car` | `rent_car` |
 | `POSTGRES_USER` | ✅ | `postgres` | `postgres` |
 | `POSTGRES_PASSWORD` | ✅ | `1` | `1` |
 | `POSTGRES_HOST` | ✅ | `localhost` | `postgres_service` |
 | `POSTGRES_PORT` | ✅ | `5432` | `5432` |
 
-The compose file starts Postgres with `POSTGRES_PASSWORD=1` and no explicit database name, so the
-default database is `postgres`; create `rent_car` yourself or point `POSTGRES_NAME` at `postgres`.
+`POSTGRES_DB` is read by three things at once: the postgres image creates that database on first
+start, the compose healthcheck passes it to `pg_isready`, and Django uses it as `DATABASES['default']
+['NAME']`. One key, so they cannot drift. It was `POSTGRES_NAME` until 2026-08-19 — the image only
+knows `POSTGRES_DB`, so under the old name it created a database called `postgres` instead of
+`rent_car`, and the healthcheck ran `pg_isready -d` with no argument and never went healthy.
+
+The image only runs `initdb` against an **empty** data directory. On a volume created before this
+change the database is still missing; `docker compose down -v` to start clean, or create it in place
+with `docker compose exec postgres_service createdb -U $POSTGRES_USER $POSTGRES_DB`.
 
 ### Redis
 
@@ -88,25 +110,24 @@ is not optional: one-time verification codes live there, so `/auth/send-code` fa
 
 | Variable | Used today | Example |
 |---|---|---|
-| `MINIO_USER` | ⚠️ no | `minioadmin` |
-| `MINIO_PASSWORD` | ⚠️ no | `minioadmin` |
+| `MINIO_USER` | ✅ | `minioadmin` |
+| `MINIO_PASSWORD` | ✅ | `minioadmin` |
 | `MINIO_NAME` | ⚠️ no | `media` |
-| `MINIO_HOST` | ⚠️ no | `localhost` |
-| `MINIO_PORT` | ⚠️ no | `9000` |
+| `MINIO_HOST` | ✅ | `localhost` |
+| `MINIO_PORT` | ✅ | `9000` |
 
-⚠️ `root/settings.py:133-135` hard-codes the endpoint **and a literal access key and secret key**
-(the values are in the file; they are not repeated here on purpose):
+`root/settings/local.py` reads all four into the storage config:
 
 ```python
-MINIO_STORAGE_ENDPOINT = 'localhost:9000'
-MINIO_STORAGE_ACCESS_KEY = '<literal — replace with os.getenv>'
-MINIO_STORAGE_SECRET_KEY = '<literal — replace with os.getenv>'
+MINIO_STORAGE_ENDPOINT = f"{os.getenv('MINIO_HOST', 'localhost')}:{os.getenv('MINIO_PORT', '9000')}"
+MINIO_STORAGE_ACCESS_KEY = os.getenv('MINIO_USER')
+MINIO_STORAGE_SECRET_KEY = os.getenv('MINIO_PASSWORD')
 ```
 
-The variables above are read by the MinIO container (through `env_file`) but never by Django, which
-is why the literals are there. The fix is to replace all three with `os.getenv(...)` calls and
-rotate the MinIO keys — anything committed to git must be treated as public. Committed credentials
-are a security finding, not a style one; see [CODE_REVIEW.md](CODE_REVIEW.md) § 11.
+The MinIO container reads the same `MINIO_USER`/`MINIO_PASSWORD` through `env_file:` for its root
+credentials, so Django and the container can never disagree on them. `MINIO_NAME` is declared in
+`.env.example` but nothing reads it — the bucket names (`local-media`, `local-static`) are set
+directly a few lines below instead.
 
 ### Email
 
