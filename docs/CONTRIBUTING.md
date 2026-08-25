@@ -19,7 +19,7 @@ Follow [GETTING_STARTED.md](GETTING_STARTED.md). In short:
 
 ```bash
 uv sync
-cp env/.env.example env/.env
+cp .env.example .env
 docker compose up -d postgres_service redis_service minio_service
 make mig && make loaddata
 make admin 901001010

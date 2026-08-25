@@ -47,4 +47,10 @@ check:
 check_prod:
 	DJANGO_SETTINGS_MODULE=root.settings.prod python3 manage.py check --deploy
 
-.PHONY: mig seed_admin run msg compile_msg dbshell loaddata seed_test_data admin test check check_prod
+docker-up:
+	docker compose up --build -d
+
+docker-down:
+	docker compose down
+
+.PHONY: mig seed_admin run msg compile_msg dbshell loaddata seed_test_data admin test check check_prod docker-up docker-down

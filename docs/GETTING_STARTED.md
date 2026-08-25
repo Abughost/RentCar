@@ -30,19 +30,21 @@ git clone https://github.com/Abughost/RentCar.git
 cd RentCar
 ```
 
-Create the environment file the compose file expects. Note the name: `env/.env.prod`, not
-`env/.env`.
+Create the environment file the compose file expects — a single `.env`, shared by every path
+(native and Docker alike):
 
 ```bash
-cp env/.env.example env/.env.prod
+cp .env.example .env
 ```
 
 Edit it and set at minimum:
 
 ```dotenv
+DJANGO_SETTINGS_MODULE=root.settings.dev
+
 SECRET_KEY=<a long random string>
 
-POSTGRES_NAME=rent_car
+POSTGRES_DB=rent_car
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=1          # must match POSTGRES_PASSWORD in docker-compose.yaml
 POSTGRES_HOST=postgres_service
@@ -74,8 +76,12 @@ over to `manage.py runserver 0:8000`.
 | API + Swagger | <http://localhost:8000/en/> |
 | Django admin | <http://localhost:8000/en/admin/> |
 | MinIO console | <http://localhost:9001> |
-| PostgreSQL | `localhost:5432` |
+| PostgreSQL | `localhost:5452` |
 | Redis | `localhost:6379` |
+
+Those host ports come from `FORWARD_APP_PORT`, `FORWARD_MINIO_CONSOLE_PORT`, `FORWARD_DB_PORT` and
+friends in `.env` (defaults shown above) — see [Deployment § Host ports](DEPLOYMENT.md#host-ports)
+if you need to change them, e.g. because something else on your machine already uses `5432`.
 
 Seed data and create a superuser inside the running container:
 
@@ -114,23 +120,27 @@ docker compose exec postgres_service psql -U postgres -c "CREATE DATABASE rent_c
 
 ### 3. Configure the environment
 
-Settings are read from `env/.env` on the native path (`root/settings.py` calls
-`load_dotenv('env/.env')`):
+Settings are read from `.env` on the native path too (`root/settings/local.py` calls
+`load_dotenv(BASE_DIR / '.env')`, and `manage.py` defaults `DJANGO_SETTINGS_MODULE` to
+`root.settings.local` if it is not set):
 
 ```bash
-cp env/.env.example env/.env
+cp .env.example .env
 ```
 
 With services on localhost:
 
 ```dotenv
+DJANGO_SETTINGS_MODULE=root.settings.local
+
 SECRET_KEY=<a long random string>
 
-POSTGRES_NAME=rent_car
+POSTGRES_DB=rent_car
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=1
 POSTGRES_HOST=localhost
-POSTGRES_PORT=5432
+POSTGRES_PORT=5452                # FORWARD_DB_PORT's default — Postgres is only reachable on the
+                                   # host via that forwarded port, not the container's internal 5432
 
 REDIS_HOST=localhost
 REDIS_PORT=6379
@@ -145,10 +155,10 @@ EMAIL_HOST_USER='you@example.com'
 EMAIL_HOST_PASSWORD='app-password'
 ```
 
-⚠️ MinIO credentials are currently **hard-coded** in `root/settings.py`
-(`MINIO_STORAGE_ACCESS_KEY` / `MINIO_STORAGE_SECRET_KEY`) rather than read from these variables —
-either match your MinIO instance to the hard-coded values or fix the settings first. See
-[CODE_REVIEW.md](CODE_REVIEW.md) and [CONFIGURATION.md](CONFIGURATION.md#minio).
+`root/settings/local.py` builds `MINIO_STORAGE_ENDPOINT` from `MINIO_HOST`/`MINIO_PORT` and reads
+`MINIO_STORAGE_ACCESS_KEY`/`MINIO_STORAGE_SECRET_KEY` from `MINIO_USER`/`MINIO_PASSWORD` above, so
+matching your MinIO instance to these variables is enough. See
+[CONFIGURATION.md](CONFIGURATION.md#minio).
 
 ### 4. Migrate
 
@@ -266,8 +276,9 @@ Redis is down or `REDIS_HOST`/`REDIS_PORT` are unset. Codes are stored in the Re
 so `/auth/send-code` cannot work without it.
 
 **Uploads fail with a MinIO error.**
-Check the console at <http://localhost:9001> and confirm the credentials match the ones in
-`root/settings.py`. Buckets `local-media` and `local-static` are created automatically.
+Check the console at <http://localhost:9001> and confirm the credentials match
+`MINIO_USER`/`MINIO_PASSWORD` in your `.env`. Buckets `local-media` and `local-static` are created
+automatically.
 
 **`make compile_msg` complains about a missing `locale` directory.**
 `LOCALE_PATHS` points at `BASE_DIR/locale`, which does not exist yet. Create it with

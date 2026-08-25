@@ -24,15 +24,78 @@ close that gap.
 └───────────────┘      └───────────────┘      └────────────────┘
 ```
 
-| Service | Image | Ports | Volume |
+| Service | Image | Ports (host:container) | Volume |
 |---|---|---|---|
-| `backend_service` | built from `./Dockerfile` | `8000:8000` | `.:/app` (bind mount) |
-| `postgres_service` | `postgres:alpine` | `5432:5432` | `pg_data` |
-| `redis_service` | `redis:alpine` | `6379:6379` | — |
-| `minio_service` | `minio/minio:latest` | `9000:9000`, `9001:9001` | `minio-data` |
+| `backend_service` | built from `./Dockerfile` | `${FORWARD_APP_PORT:-8000}:8000` | `.:/app` (bind mount) |
+| `postgres_service` | `postgres:alpine` | `127.0.0.1:${FORWARD_DB_PORT:-5452}:5432` | `pg_data` |
+| `redis_service` | `redis:alpine` | `127.0.0.1:${FORWARD_REDIS_PORT:-6379}:6379` | — |
+| `minio_service` | `minio/minio:latest` | `127.0.0.1:${FORWARD_MINIO_PORT:-9000}:9000`, `127.0.0.1:${FORWARD_MINIO_CONSOLE_PORT:-9001}:9001` | `minio-data` |
 
-`backend_service` reads `env/.env.prod` through `env_file:`, and `minio_service` reads the same file
-for its root credentials.
+See [§ Host ports](#host-ports) below for what each `FORWARD_*_PORT` variable defaults to and how to
+override it.
+
+`backend_service`, `postgres_service` and `minio_service` all read the single project `.env` through
+`env_file:` — Postgres and MinIO for their own credentials, the backend for everything else.
+`redis_service` needs none.
+
+### Host ports
+
+Every port the stack publishes is overridable, sourced from the same `.env` via Compose's own
+`${VAR:-default}` substitution (a separate mechanism from `env_file:`, which only injects variables
+into the container itself):
+
+| Variable | Default | Publishes |
+|---|---|---|
+| `FORWARD_APP_PORT` | `8000` | `backend_service`, on all interfaces |
+| `FORWARD_DB_PORT` | `5452` | `postgres_service`, bound to `127.0.0.1` only |
+| `FORWARD_REDIS_PORT` | `6379` | `redis_service`, bound to `127.0.0.1` only |
+| `FORWARD_MINIO_PORT` | `9000` | `minio_service` API, bound to `127.0.0.1` only |
+| `FORWARD_MINIO_CONSOLE_PORT` | `9001` | `minio_service` console, bound to `127.0.0.1` only |
+
+Everything but the app is loopback-only: host tools (`psql`, a GUI client, the MinIO console) can
+still reach them, but they are never exposed beyond the machine running Compose.
+
+> ⚠️ The rest of this section describes an older image (Python 3.13, `runserver`, a `.:/app` bind
+> mount). The Dockerfile has moved on; treat the file itself as the source of truth until this is
+> rewritten.
+
+### Three things the stack needs that are not obvious
+
+**`POSTGRES_DB`, not `POSTGRES_NAME`.** The postgres image only knows `POSTGRES_DB`, and so does the
+compose healthcheck. Django reads the same key, so there is exactly one name for the database and
+nothing to keep in sync. Under the old `POSTGRES_NAME` the image quietly created a database called
+`postgres` instead of `rent_car`, and `pg_isready -d` ran with no argument and never went healthy.
+
+**`btree_gist` must exist before `migrate` runs.** `Rental.Meta` declares an `ExclusionConstraint`
+mixing `('car', '=')` — a uuid — with a range overlap, and PostgreSQL cannot build the backing GiST
+index over a uuid without that extension. `docker/postgres/initdb/01-btree-gist.sql` installs it,
+mounted at `/docker-entrypoint-initdb.d`, into both `POSTGRES_DB` and `template1` — the latter so
+Django's `test_<name>` database inherits it and `manage.py test` works too. It is not a Django
+migration on purpose: migrations are gitignored and every clone regenerates `0001_initial`, so the
+operation would be lost for the next person.
+
+initdb scripts run **only** against an empty `pg_data` volume. On an existing volume, once:
+
+```bash
+docker compose exec postgres_service psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c 'CREATE EXTENSION IF NOT EXISTS btree_gist'
+docker compose exec postgres_service psql -U "$POSTGRES_USER" -d template1        -c 'CREATE EXTENSION IF NOT EXISTS btree_gist'
+```
+
+**The healthcheck sends `X-Forwarded-Proto: https`.** `prod.py` sets `SECURE_SSL_REDIRECT=True`, so
+a plain HTTP probe is 301'd to `https://127.0.0.1:8000`, which nothing serves — gunicorn speaks HTTP
+and TLS terminates at the proxy in front. The header is exactly what that proxy sends
+(`SECURE_PROXY_SSL_HEADER`), so the probe identifies itself the same way instead of the redirect
+being switched off.
+
+### Rebuilding
+
+`build: .` does **not** rebuild on `docker compose up`. A stack started after a code change happily
+runs a months-old image — the symptom is 404s on endpoints that plainly exist in the source. Use
+`docker compose up -d --build`.
+
+Because migrations are gitignored and baked in by `COPY ./ /app`, run `make mig` (or at least
+`makemigrations`) **before** building, or the image carries a migration older than the models and
+`migrate` applies a schema that no longer matches them.
 
 ---
 
@@ -80,7 +143,7 @@ with `condition: service_healthy`, or retry in the entrypoint.
 ## Running it
 
 ```bash
-cp env/.env.example env/.env.prod    # fill in the values
+cp .env.example .env    # fill in the values, including DJANGO_SETTINGS_MODULE
 docker compose up --build
 ```
 
@@ -110,7 +173,9 @@ docker compose down -v       # drop the database and the object store
 
 ## What stands between this and production
 
-The compose file is a **development** environment. Four gaps matter most.
+The compose file is a **development** environment. Three gaps matter most. (`DEBUG` and
+`ALLOWED_HOSTS` used to be a fourth — both are env-driven in `root/settings/local.py` now, and
+`prod.py` refuses to boot with an empty `ALLOWED_HOSTS`, so that gap is closed.)
 
 ### 1. The dev server
 
@@ -124,17 +189,7 @@ CMD ["uv", "run", "gunicorn", "root.wsgi:application", \
 
 Add `gunicorn` to `pyproject.toml` and re-lock with `uv lock`.
 
-### 2. `DEBUG = True`
-
-Hard-coded in `root/settings.py`, alongside `ALLOWED_HOSTS = ['*']`. In production this leaks
-tracebacks, settings and SQL to anyone who triggers an error. Both must come from the environment:
-
-```python
-DEBUG = os.getenv('DEBUG', 'False') == 'True'
-ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', '').split(',')
-```
-
-### 3. The source bind mount
+### 2. The source bind mount
 
 ```yaml
 volumes:
@@ -145,7 +200,7 @@ This mounts your working tree over the image, which is what you want while devel
 what you do not want in production — the running code stops being the code you built and tested.
 Drop it from the production compose file.
 
-### 4. No reverse proxy
+### 3. No reverse proxy
 
 Nothing terminates TLS, serves static files or buffers slow clients. Put Nginx (or Caddy, or a
 managed load balancer) in front, serving `STATIC_ROOT` directly and proxying the rest.
@@ -161,12 +216,14 @@ managed load balancer) in front, serving `STATIC_ROOT` directly and proxying the
 - [ ] `ALLOWED_HOSTS` limited to real host names
 - [ ] `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` enabled
 - [ ] `SECURE_HSTS_SECONDS` set
-- [ ] MinIO credentials read from the environment, not hard-coded in `settings.py` — and the old
-      keys rotated, since they are in git history
+- [x] MinIO credentials read from the environment — `root/settings/local.py` now builds
+      `MINIO_STORAGE_ENDPOINT`/`ACCESS_KEY`/`SECRET_KEY` from `os.getenv(...)`
+- [ ] The old MinIO keys rotated, since a literal access key and secret key were briefly committed
+      to git history
 - [ ] The JWTs pasted into the tracked `TODO` file deleted, and `SECRET_KEY` rotated so tokens signed
       with the old key stop verifying
-- [x] `env/.env*` absent from the image and from version control — `.gitignore` and `.dockerignore`
-      both already exclude them, and only `env/.env.example` is tracked. Keep it that way.
+- [x] `.env` absent from the image and from version control — `.gitignore` and `.dockerignore`
+      both already exclude it, and only `.env.example` is tracked. Keep it that way.
 - [ ] The IDOR findings on `/user/rentals/{id}` and `/rentals/history` fixed — see [CODE_REVIEW.md](CODE_REVIEW.md)
 - [ ] `python manage.py check --deploy` clean
 

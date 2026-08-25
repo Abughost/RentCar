@@ -1,10 +1,14 @@
+# Compose auto-loads .env from this same directory for ${...} substitution below — a separate
+# mechanism from `env_file:`, which only injects variables into the container itself. Both read
+# the same file, so every dynamic value in this stack (container config and host ports alike)
+# still comes from one place.
 services:
   backend_service:
     build: .
     env_file:
-      - env/.env.prod
+      - .env
     ports:
-      - "8000:8000"
+      - "${FORWARD_APP_PORT:-8000}:8000"
     restart: unless-stopped
     depends_on:
       postgres_service:
@@ -19,7 +23,12 @@ services:
       - media_data:/app/media
       - static_data:/app/static
     healthcheck:
-      test: ["CMD-SHELL", "python3 -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/en/api/v1/health', timeout=5).status == 200 else 1)\""]
+      # X-Forwarded-Proto is not decoration: root/settings/prod.py sets SECURE_SSL_REDIRECT=True
+      # by default, so a plain HTTP probe is 301'd to https://127.0.0.1:8000, which nothing
+      # serves — gunicorn speaks HTTP and TLS terminates at the proxy in front. The header is
+      # what that proxy sends (SECURE_PROXY_SSL_HEADER), so the probe says the same thing rather
+      # than switching the redirect off.
+      test: ["CMD", "python3", "-c", 'import urllib.request,sys; r = urllib.request.Request("http://127.0.0.1:8000/en/api/v1/health", headers={"X-Forwarded-Proto": "https"}); sys.exit(0 if urllib.request.urlopen(r, timeout=5).status == 200 else 1)']
       interval: 15s
       timeout: 5s
       retries: 5
@@ -34,13 +43,16 @@ services:
     # They are read via env_file rather than `${...}`: compose only interpolates `${...}`
     # from the shell or a .env beside this file, never from an env_file entry.
     env_file:
-      - env/.env.prod
-    # Not published to the host in production; only the app network needs it. Uncomment for
-    # local psql access.
-    # ports:
-    #   - "5442:5432"
+      - .env
+    # 127.0.0.1-only: host tools (psql, a GUI client) can still reach it, but it is never
+    # exposed beyond this machine.
+    ports:
+      - "127.0.0.1:${FORWARD_DB_PORT:-5452}:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
+      # Runs once, on the first start of an empty pg_data volume: installs btree_gist, which the
+      # Rental exclusion constraint needs. See the SQL file for why it is not a Django migration.
+      - ./docker/postgres/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 3s
@@ -51,6 +63,8 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${FORWARD_REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -62,11 +76,14 @@ services:
   minio_service:
     image: minio/minio:latest
     restart: unless-stopped
-    # MINIO_ROOT_USER / MINIO_ROOT_PASSWORD live in the env file next to MINIO_USER /
+    # MINIO_ROOT_USER / MINIO_ROOT_PASSWORD live in the same env file, next to MINIO_USER /
     # MINIO_PASSWORD, which is what the Django settings read.
     env_file:
-      - env/.env.prod
+      - .env
     command: server /data --console-address ":9001"
+    ports:
+      - "127.0.0.1:${FORWARD_MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${FORWARD_MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
       - minio_data:/data
     healthcheck:

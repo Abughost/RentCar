@@ -73,8 +73,8 @@ class Command(BaseCommand):
 
         if not contact or not password:
             raise CommandError(
-                'ADMIN_USERNAME and ADMIN_PASSWORD must both be set. Add them to env/.env '
-                '(native runs) or env/.env.prod (docker compose) — see env/.env.example.'
+                'ADMIN_USERNAME and ADMIN_PASSWORD must both be set. Add them to .env — '
+                'see .env.example.'
             )
 
         # select_for_update so two workers booting at once cannot both pass the existence check.

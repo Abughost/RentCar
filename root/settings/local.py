@@ -4,19 +4,30 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv('env/.env')
+# local.py is the shared base every environment builds on — dev.py and prod.py both start with
+# `from .local import *` and layer their own differences on top. Nothing here is hardcoded
+# per-environment: every value that could plausibly change between a developer's machine,
+# staging and production comes from .env, so switching environments is a matter of pointing
+# DJANGO_SETTINGS_MODULE at a different settings module and handing it a different .env, never
+# editing this file.
 
-# local.py now lives one level deeper (root/settings/local.py), hence the extra .parent
-# to land back on the project root.
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+load_dotenv(BASE_DIR / '.env')
+
+
+def env_bool(name, default=False):
+    return os.getenv(name, str(default)).strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def env_list(name, default=''):
+    return [item.strip() for item in os.getenv(name, default).split(',') if item.strip()]
+
 
 SECRET_KEY = os.getenv('SECRET_KEY')
 
-# local.py is the developer-machine environment: used directly (DEBUG on, any host allowed).
-# dev.py and prod.py both build on top of this file and override what differs for their environment.
-DEBUG = True
+DEBUG = env_bool('DEBUG', False)
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = env_list('ALLOWED_HOSTS')
 
 INSTALLED_APPS = (
     'jazzmin',
@@ -82,12 +93,15 @@ ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD')
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql_psycopg2',
-        'NAME': os.getenv('POSTGRES_NAME'),
+        'NAME': os.getenv('POSTGRES_DB'),
         'USER': os.getenv('POSTGRES_USER'),
         'PORT': os.getenv('POSTGRES_PORT'),
         'HOST': os.getenv('POSTGRES_HOST'),
         'PASSWORD': os.getenv('POSTGRES_PASSWORD'),
-
+        # Reuse connections instead of opening one per request. 0 (Django's default) is fine on
+        # a developer machine; a long-lived deployment sets CONN_MAX_AGE in its own .env.
+        'CONN_MAX_AGE': int(os.getenv('CONN_MAX_AGE', 0)),
+        'CONN_HEALTH_CHECKS': env_bool('CONN_HEALTH_CHECKS', False),
     },
 }
 
@@ -129,8 +143,6 @@ STATIC_ROOT = os.path.join(BASE_DIR, 'static')
 MEDIA_URL = 'media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
-# Was 'smtp.google.com' on port 578 — neither exists, so every verification e-mail failed
-# silently. Gmail's submission endpoint is smtp.gmail.com:587 over STARTTLS.
 EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
 EMAIL_PORT = int(os.getenv('EMAIL_PORT', 587))
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER')
@@ -348,11 +360,14 @@ CACHES = {
     }
 }
 
+# Browser origins allowed to call this API (comma-separated, no trailing slash).
+CORS_ALLOWED_ORIGINS = env_list('CORS_ALLOWED_ORIGINS')
+
 OTP_CODE_TIMEOUT = int(os.getenv('OTP_CODE_TIMEOUT', 360))
 OTP_RESEND_TIMEOUT = int(os.getenv('OTP_RESEND_TIMEOUT', 120))
 OTP_MAX_ATTEMPTS = int(os.getenv('OTP_MAX_ATTEMPTS', 3))
 OTP_LOCKOUT_TIMEOUT = int(os.getenv('OTP_LOCKOUT_TIMEOUT', 300))
-OTP_DEBUG_PRINT = os.getenv('OTP_DEBUG_PRINT', 'False').strip().lower() in ('1', 'true', 'yes', 'on')
+OTP_DEBUG_PRINT = env_bool('OTP_DEBUG_PRINT', False)
 
 # ============================================================
 # LOGGING
