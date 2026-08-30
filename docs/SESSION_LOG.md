@@ -47,7 +47,7 @@ Then a privacy pass at the user's request. Found and fixed: the MinIO access/sec
 `root/settings.py` had been quoted verbatim into the docs — now replaced with a pointer to the file,
 plus a rotate instruction. Found and flagged (pre-existing, in tracked files): real JWT access and
 refresh tokens in `TODO`, and the hard-coded MinIO credentials themselves. Confirmed clean:
-`env/.env` untracked and covered by both `.gitignore` and `.dockerignore`, `.idea/` untracked, no
+`../.env` untracked and covered by both `.gitignore` and `.dockerignore`, `.idea/` untracked, no
 personal paths or emails anywhere in the docs.
 
 User committed README + 7 docs as `4282ef7`, leaving `CODE_REVIEW.md` and `ROADMAP.md` untracked.
@@ -89,7 +89,7 @@ Phase 0 field renames were **not** done first — see the note in `CLAUDE.md` ab
 
 ### 2026-08-13 — session 5: CORS boot failure
 `runserver` died on `SystemCheckError: (corsheaders.E013) Origin 'localhost:3000' in
-CORS_ALLOWED_ORIGINS is missing scheme or netloc`. Cause: `env/.env` line 30 held
+CORS_ALLOWED_ORIGINS is missing scheme or netloc`. Cause: `../.env` line 30 held
 `CORS_ALLOWED_ORIGINS='localhost:3000'` — dotenv strips the quotes, leaving a bare `host:port`, and
 django-cors-headers requires a full origin. Fixed to `http://localhost:3000`; `manage.py check` now
 passes with no issues. One-line env fix, no code change.

@@ -61,6 +61,7 @@ class OverlapRaceResponseTests(APITestCase):
 
     def test_an_unrelated_integrity_error_is_not_disguised_as_a_conflict(self):
         """Only the overlap constraint means "someone beat you to it"; anything else is a bug."""
-        with patch('apps.views.rentals.RentModelSerializer.save', side_effect=IntegrityError('null value in column "car_id"')):
+        error = IntegrityError('null value in column "car_id"')
+        with patch('apps.views.rentals.RentModelSerializer.save', side_effect=error):
             with self.assertRaises(IntegrityError):
                 self.book()

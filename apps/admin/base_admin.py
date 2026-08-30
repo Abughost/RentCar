@@ -28,6 +28,12 @@ def get_app_list(self, request, app_label=None):
             "app_label": 'label3',
             'models': list()
         },
+
+        'label4': {
+            'name': "News",
+            "app_label": 'label4',
+            'models': list()
+        },
     }
 
     model_order = {
@@ -43,8 +49,9 @@ def get_app_list(self, request, app_label=None):
         'CarPrice': 'label2',
         'CarFeature': 'label2',
 
-        'Rental': 'label2',
+        'Rental': 'label3',
 
+        'New': 'label4',
     }
 
     for _model in all_models:
