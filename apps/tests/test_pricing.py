@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from django.test import SimpleTestCase
 
-from apps.pricing import billable_days, quote_rental, rate_for_days
+from apps.pricing import billable_days, quote_rental, rate_for_days, recommended_tier_price
 
 
 class BillableDaysTests(SimpleTestCase):
@@ -36,12 +36,12 @@ class PriceRow:
     """Stand-in for a CarPrice row — rate_for_days only reads attributes."""
 
     def __init__(self, daily=100, one_to_three=90, three_to_seven=80,
-                 seven_to_half=70, half_to_one=60):
+                 seven_to_thirty=70, over_thirty=60):
         self.daily_price = daily
         self.one_to_three_day = one_to_three
         self.three_to_seven_day = three_to_seven
-        self.seven_to_half_month = seven_to_half
-        self.half_to_one_month = half_to_one
+        self.seven_to_thirty_day = seven_to_thirty
+        self.over_thirty_day = over_thirty
 
 
 class RateForDaysTests(SimpleTestCase):
@@ -51,13 +51,18 @@ class RateForDaysTests(SimpleTestCase):
     def test_a_week_uses_the_three_to_seven_bracket(self):
         self.assertEqual(rate_for_days(PriceRow(), 5), 80)
 
-    def test_a_fortnight_uses_the_seven_to_fifteen_bracket(self):
+    def test_ten_days_uses_the_seven_to_thirty_bracket(self):
         self.assertEqual(rate_for_days(PriceRow(), 10), 70)
 
-    def test_a_month_uses_the_last_bracket(self):
-        self.assertEqual(rate_for_days(PriceRow(), 20), 60)
+    def test_twenty_five_days_also_uses_the_seven_to_thirty_bracket(self):
+        # Regression guard for the merge: this used to be its own 15-30 bracket
+        # (half_to_one_month) — it must now resolve to the same merged rate as day 10.
+        self.assertEqual(rate_for_days(PriceRow(), 25), 70)
 
-    def test_longer_than_every_bracket_still_uses_the_last_one(self):
+    def test_past_thirty_days_uses_the_over_thirty_bracket(self):
+        self.assertEqual(rate_for_days(PriceRow(), 35), 60)
+
+    def test_a_very_long_rental_still_uses_the_over_thirty_bracket(self):
         self.assertEqual(rate_for_days(PriceRow(), 90), 60)
 
     def test_falls_back_to_the_headline_rate_when_a_bracket_is_unset(self):
@@ -65,6 +70,23 @@ class RateForDaysTests(SimpleTestCase):
 
     def test_no_price_row_at_all_yields_nothing(self):
         self.assertIsNone(rate_for_days(None, 3))
+
+
+class RecommendedTierPriceTests(SimpleTestCase):
+    def test_every_bracket_off_a_round_daily_price(self):
+        self.assertEqual(recommended_tier_price(200, 'one_to_three_day'), 199)
+        self.assertEqual(recommended_tier_price(200, 'three_to_seven_day'), 198)
+        self.assertEqual(recommended_tier_price(200, 'seven_to_thirty_day'), 194)
+        self.assertEqual(recommended_tier_price(200, 'over_thirty_day'), 190)
+
+    def test_rounds_a_daily_price_that_does_not_divide_evenly(self):
+        self.assertEqual(recommended_tier_price(333, 'one_to_three_day'), 331)
+        self.assertEqual(recommended_tier_price(333, 'three_to_seven_day'), 330)
+        self.assertEqual(recommended_tier_price(333, 'seven_to_thirty_day'), 323)
+        self.assertEqual(recommended_tier_price(333, 'over_thirty_day'), 316)
+
+    def test_a_zero_daily_price_recommends_zero_everywhere(self):
+        self.assertEqual(recommended_tier_price(0, 'over_thirty_day'), 0)
 
 
 class QuoteRentalTests(SimpleTestCase):

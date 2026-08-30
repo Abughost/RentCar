@@ -9,8 +9,8 @@
         "daily_price": 1200000,
         "one_to_three_day": 1200000,
         "three_to_seven_day": 1100000,
-        "seven_to_half_month": 1000000,
-        "half_to_one_month": 900000
+        "seven_to_thirty_day": 950000,
+        "over_thirty_day": 900000
     }
 },
 {
@@ -23,8 +23,8 @@
         "daily_price": 1200000,
         "one_to_three_day": 1200000,
         "three_to_seven_day": 1100000,
-        "seven_to_half_month": 1000000,
-        "half_to_one_month": 900000
+        "seven_to_thirty_day": 950000,
+        "over_thirty_day": 900000
     }
 },
 {
@@ -37,8 +37,8 @@
         "daily_price": 7200000,
         "one_to_three_day": 8000000,
         "three_to_seven_day": 7700000,
-        "seven_to_half_month": 7500000,
-        "half_to_one_month": 7200000
+        "seven_to_thirty_day": 7350000,
+        "over_thirty_day": 7200000
     }
 }
 ]

@@ -31,8 +31,8 @@ def car_payload(**overrides):
         'daily_price': 90,
         'one_to_three_day': 90,
         'three_to_seven_day': 80,
-        'seven_to_half_month': 70,
-        'half_to_one_month': 60,
+        'seven_to_thirty_day': 70,
+        'over_thirty_day': 60,
     }
     payload.update(overrides)
     return payload
@@ -63,6 +63,17 @@ class CarCreationTests(APITestCase):
         car = Car.objects.get(id=res.data['id'])
         self.assertEqual(car.price.daily_price, 90)
         self.assertEqual(car.price.three_to_seven_day, 80)
+
+    def test_a_blank_bracket_defaults_to_the_recommended_discounted_price(self):
+        from apps.pricing import recommended_tier_price
+
+        payload = car_payload(daily_price=200)
+        payload.pop('over_thirty_day')
+
+        res = self.client.post(URL, payload, format='json')
+
+        car = Car.objects.get(id=res.data['id'])
+        self.assertEqual(car.price.over_thirty_day, recommended_tier_price(200, 'over_thirty_day'))
 
     def test_an_unregistered_account_cannot_list_a_car(self):
         guest = make_user('998900000003')  # no UserProfile — never finished sign-up

@@ -14,15 +14,29 @@ here with the rest of it.
 
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from math import ceil
+from math import ceil, inf
 
 # Length brackets, in the order pricing.js declares them. `key` is the CarPrice column.
 TIERS = (
     ('one_to_three_day', 1, 3),
     ('three_to_seven_day', 3, 7),
-    ('seven_to_half_month', 7, 15),
-    ('half_to_one_month', 15, 30),
+    ('seven_to_thirty_day', 7, 30),
+    ('over_thirty_day', 30, inf),
 )
+
+# Flat percentage off `daily_price` a bracket defaults to when an owner leaves it blank —
+# never compounded per day. Mirrored in RentCar_UI/src/lib/pricing.js's RECOMMENDED_DISCOUNT.
+RECOMMENDED_DISCOUNT = {
+    'one_to_three_day': 0.005,
+    'three_to_seven_day': 0.01,
+    'seven_to_thirty_day': 0.03,
+    'over_thirty_day': 0.05,
+}
+
+
+def recommended_tier_price(daily_price, tier_key):
+    return round(daily_price * (1 - RECOMMENDED_DISCOUNT[tier_key]))
+
 
 SECONDS_PER_DAY = 24 * 60 * 60
 

@@ -37,8 +37,8 @@ class FakePrice:
     daily_price = 100
     one_to_three_day = 100
     three_to_seven_day = 100
-    seven_to_half_month = 100
-    half_to_one_month = 100
+    seven_to_thirty_day = 100
+    over_thirty_day = 100
 
 
 class CoverAndExtrasPricingTests(SimpleTestCase):

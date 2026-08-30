@@ -37,8 +37,8 @@ class CarPrice(CreatedBaseModel):
     daily_price = IntegerField()
     one_to_three_day = IntegerField()
     three_to_seven_day = IntegerField()
-    seven_to_half_month = IntegerField()
-    half_to_one_month = IntegerField()
+    seven_to_thirty_day = IntegerField()
+    over_thirty_day = IntegerField()
 
 
 class Car(CreatedBaseModel):

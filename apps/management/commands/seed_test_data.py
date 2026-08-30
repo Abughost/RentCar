@@ -8,6 +8,7 @@ from apps.models.cars import Car, CarBrand, CarCategory, CarColor, CarFeature, C
 from apps.models.news import New
 from apps.models.rentals import Rental
 from apps.models.users import User, UserProfile
+from apps.pricing import recommended_tier_price
 
 COUNT = 20
 
@@ -226,10 +227,10 @@ class Command(BaseCommand):
                 car=car,
                 defaults={
                     'daily_price': daily,
-                    'one_to_three_day': int(daily * 0.95),
-                    'three_to_seven_day': int(daily * 0.9),
-                    'seven_to_half_month': int(daily * 0.85),
-                    'half_to_one_month': int(daily * 0.75),
+                    'one_to_three_day': recommended_tier_price(daily, 'one_to_three_day'),
+                    'three_to_seven_day': recommended_tier_price(daily, 'three_to_seven_day'),
+                    'seven_to_thirty_day': recommended_tier_price(daily, 'seven_to_thirty_day'),
+                    'over_thirty_day': recommended_tier_price(daily, 'over_thirty_day'),
                 },
             )
 

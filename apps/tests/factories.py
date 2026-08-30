@@ -51,8 +51,8 @@ def make_car(author, *, daily_price=100, is_available=True, **extra):
         daily_price=daily_price,
         one_to_three_day=daily_price,
         three_to_seven_day=daily_price,
-        seven_to_half_month=daily_price,
-        half_to_one_month=daily_price,
+        seven_to_thirty_day=daily_price,
+        over_thirty_day=daily_price,
     )
     return car
 

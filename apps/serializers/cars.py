@@ -11,6 +11,7 @@ from rest_framework.serializers import CharField, ModelSerializer
 
 from apps.models import Car, CarBrand, CarCategory, CarImage, CarPrice, Feature, Rental
 from apps.models.cars import CarColor
+from apps.pricing import recommended_tier_price
 
 
 def _round_rating(value):
@@ -195,8 +196,8 @@ class CarWriteSerializer(ModelSerializer):
     daily_price = IntegerField(write_only=True)
     one_to_three_day = IntegerField(write_only=True, required=False)
     three_to_seven_day = IntegerField(write_only=True, required=False)
-    seven_to_half_month = IntegerField(write_only=True, required=False)
-    half_to_one_month = IntegerField(write_only=True, required=False)
+    seven_to_thirty_day = IntegerField(write_only=True, required=False)
+    over_thirty_day = IntegerField(write_only=True, required=False)
 
     class Meta:
         model = Car
@@ -204,25 +205,24 @@ class CarWriteSerializer(ModelSerializer):
             'id', 'model', 'brand', 'category', 'color', 'year', 'deposit', 'limit_km',
             'plate', 'seats', 'latitude', 'longitude',
             'fuel_type', 'transmission_type', 'is_available', 'author', 'features', 'images',
-            'daily_price', 'one_to_three_day', 'three_to_seven_day', 'seven_to_half_month',
-            'half_to_one_month',
+            'daily_price', 'one_to_three_day', 'three_to_seven_day', 'seven_to_thirty_day',
+            'over_thirty_day',
         )
 
     @staticmethod
     def _price_fields(validated_data):
         keys = (
             'daily_price', 'one_to_three_day', 'three_to_seven_day',
-            'seven_to_half_month', 'half_to_one_month',
+            'seven_to_thirty_day', 'over_thirty_day',
         )
         fields = {key: validated_data.pop(key) for key in keys if key in validated_data}
-        # A bracket left unset defaults to the headline rate rather than 0 — apps.pricing
-        # treats 0 as "unset" and falls back to daily_price anyway, but storing an actual 0
-        # reads as a data-entry mistake to anyone looking at the row, or building a report
-        # straight off it.
+        # A bracket left unset defaults to its recommended (discounted) price, not the flat
+        # headline rate — see apps.pricing.recommended_tier_price. An owner who never opens
+        # the length-discount fields still lists a car with real tiered pricing.
         daily = fields.get('daily_price')
         if daily is not None:
             for key in keys[1:]:
-                fields.setdefault(key, daily)
+                fields.setdefault(key, recommended_tier_price(daily, key))
         return fields
 
     def create(self, validated_data):
