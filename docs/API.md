@@ -344,8 +344,8 @@ gallery and up to four similar cars from the same category.
       "daily_price": 1200000,
       "one_to_three_day": 1150000,
       "three_to_seven_day": 1100000,
-      "seven_to_half_month": 1000000,
-      "half_to_one_month": 900000
+      "seven_to_thirty_day": 1000000,
+      "over_thirty_day": 900000
     }
   ],
   "features": [ { "name": "Air conditioning", "description": "Climate control", "icon": "…" } ],

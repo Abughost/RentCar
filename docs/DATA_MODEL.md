@@ -183,8 +183,8 @@ The price ladder — one row per car, longer rentals get cheaper per day.
 | `daily_price` | `IntegerField` | |
 | `one_to_three_day` | `IntegerField` | 1–3 days |
 | `three_to_seven_day` | `IntegerField` | 3–7 days |
-| `seven_to_half_month` | `IntegerField` | 7–15 days |
-| `half_to_one_month` | `IntegerField` | 15–30 days |
+| `seven_to_thirty_day` | `IntegerField` | 7–30 days |
+| `over_thirty_day` | `IntegerField` | 30+ days |
 
 Prices are integers — minor currency units (so'm). No currency field, so the API is implicitly
 single-currency.
