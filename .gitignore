@@ -181,3 +181,6 @@ cython_debug/
 CLAUDE.md
 docs/CODE_REVIEW.md
 docs/ROADMAP.md
+
+# Local git worktrees for isolated task work (superpowers:using-git-worktrees)
+.worktrees/
