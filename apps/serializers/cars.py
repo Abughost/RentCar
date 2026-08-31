@@ -12,6 +12,7 @@ from rest_framework.serializers import CharField, ModelSerializer
 from apps.models import Car, CarBrand, CarCategory, CarImage, CarPrice, Feature, Rental
 from apps.models.cars import CarColor
 from apps.pricing import recommended_tier_price
+from apps.utils import normalize_plate
 
 
 def _round_rating(value):
@@ -98,6 +99,7 @@ class CarImageModelSerializer(ModelSerializer):
 class CarModelSerializer(PlateFieldMixin, ModelSerializer):
     daily_price = SerializerMethodField()
     rating = SerializerMethodField()
+    main_image = SerializerMethodField()
     features = CarFeatureModelSerializer(many=True)
     author = HiddenField(default=CurrentUserDefault())
     brand = CharField(source='brand.name', read_only=True)
@@ -106,7 +108,7 @@ class CarModelSerializer(PlateFieldMixin, ModelSerializer):
         model = Car
         fields = ('id', 'model', 'brand', 'author', 'daily_price', 'rating', 'is_available',
                   'deposit', 'limit_km', 'seats', 'latitude', 'longitude',
-                  'fuel_type', 'transmission_type', 'features')
+                  'fuel_type', 'transmission_type', 'features', 'main_image')
 
     def get_daily_price(self, obj) -> int:
         # `price` is a reverse one-to-one accessor: it raises when unset, but that exception
@@ -118,6 +120,17 @@ class CarModelSerializer(PlateFieldMixin, ModelSerializer):
     def get_rating(self, obj):
         # `rating` is the `Avg('reviews__stars')` the viewset annotates the queryset with.
         return _round_rating(getattr(obj, 'rating', None))
+
+    @extend_schema_field(str)
+    def get_main_image(self, obj):
+        # `images` is prefetched on the viewset's queryset, so `.all()` here reuses that
+        # cache instead of running a query per row — `.first()` would not.
+        images = list(obj.images.all())
+        if not images:
+            return None
+        request = self.context.get('request')
+        url = images[0].image.url
+        return request.build_absolute_uri(url) if request else url
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -189,6 +202,10 @@ class CarWriteSerializer(ModelSerializer):
     author = HiddenField(default=CurrentUserDefault())
     features = PrimaryKeyRelatedField(many=True, queryset=Feature.objects.all(), required=False)
     images = ListField(child=ImageField(), required=False, write_only=True)
+    # Declared explicitly so ModelSerializer does not copy the model field's own RegexValidator
+    # (which only accepts the already-canonical "01 A 123 BC" shape) onto this field — that would
+    # run before `validate_plate` below gets a chance to normalise looser input like "01a123bc".
+    plate = CharField(max_length=20, required=False)
 
     # CarPrice is a separate table; these are the one row's columns, flattened onto the
     # request body so listing a car is a single call. `daily_price` is the only one a host
@@ -208,6 +225,10 @@ class CarWriteSerializer(ModelSerializer):
             'daily_price', 'one_to_three_day', 'three_to_seven_day', 'seven_to_thirty_day',
             'over_thirty_day',
         )
+
+    @staticmethod
+    def validate_plate(value):
+        return normalize_plate(value)
 
     @staticmethod
     def _price_fields(validated_data):

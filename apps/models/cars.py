@@ -1,3 +1,4 @@
+from django.core.validators import RegexValidator
 from django.db.models import (
     CASCADE, BooleanField, CharField, DateField, DecimalField, ForeignKey, ImageField, IntegerField, ManyToManyField,
     OneToOneField, PositiveSmallIntegerField, TextChoices,
@@ -5,6 +6,15 @@ from django.db.models import (
 from django_ckeditor_5.fields import CKEditor5Field
 
 from apps.models.base import CreatedBaseModel, UUIDBaseModel
+from apps.utils import PLATE_LETTERS
+
+# Region, letter, 3-digit serial, 2-letter suffix — e.g. "01 A 123 BC". Admin edits go through
+# this; the API write path normalises to the same shape via apps.utils.normalize_plate, which
+# also accepts looser spacing than this strict, already-canonical form requires.
+PLATE_REGEX = RegexValidator(
+    rf'^\d{{2}} [{PLATE_LETTERS}] \d{{3}} [{PLATE_LETTERS}]{{2}}$|^UNSET$',
+    'Plate must match the Uzbekistan format: "01 A 123 BC".',
+)
 
 
 class CarCategory(UUIDBaseModel):
@@ -54,7 +64,9 @@ class Car(CreatedBaseModel):
     model = CharField(max_length=100)
     # 'UNSET' rather than a plausible-looking placeholder: a real plate cannot be invented,
     # and rows predating this column have to be visibly incomplete rather than quietly wrong.
-    plate = CharField(max_length=20, default='UNSET')
+    # The validator exempts it for that reason — only a plate someone actually typed in has to
+    # match the Uzbekistan format.
+    plate = CharField(max_length=20, default='UNSET', validators=[PLATE_REGEX])
     seats = PositiveSmallIntegerField(default=5)
     # Where the car actually sits, for the "cars within 2 km" search. Nullable because every
     # existing row predates it; a car without coordinates is simply absent from proximity

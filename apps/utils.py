@@ -194,6 +194,33 @@ def normalize_phone(value):
     return phone
 
 
+# The letters Uzbekistan plates are actually printed with — I, O, Q, U, W and Y are skipped
+# because they read as digits or don't appear on real plates, the same restriction the front
+# end's cosmetic plate generator already applies (see RentCar_UI's lib/fleet.js).
+PLATE_LETTERS = 'ABCDEFGHKLMNPRSTVXZ'
+PLATE_PATTERN = re.compile(
+    rf'^(\d{{2}})\s*([{PLATE_LETTERS}])\s*(\d{{3}})\s*([{PLATE_LETTERS}]{{2}})$'
+)
+
+
+def normalize_plate(value):
+    """Canonicalise a plate to Uzbekistan's post-2009 standard: region, letter, serial, suffix.
+
+    Accepts whatever spacing a host types in ("01A123BC", "01 A 123 BC") and always stores the
+    same "01 A 123 BC" shape, so two owners can't register visually-identical plates that only
+    differ in whitespace.
+    """
+    candidate = (value or '').strip().upper()
+    match = PLATE_PATTERN.match(candidate)
+    if not match:
+        raise ValidationError(
+            'Plate must match the Uzbekistan format: 2-digit region, letter, 3-digit serial, '
+            '2-letter suffix (e.g. "01 A 123 BC").'
+        )
+    region, letter, serial, suffix = match.groups()
+    return f'{region} {letter} {serial} {suffix}'
+
+
 def find_contact_type(contact):
     """Classify a *sign-up* contact. Registration accepts an e-mail or a phone number only.
 

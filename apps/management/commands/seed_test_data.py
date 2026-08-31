@@ -9,6 +9,7 @@ from apps.models.news import New
 from apps.models.rentals import Rental
 from apps.models.users import User, UserProfile
 from apps.pricing import recommended_tier_price
+from apps.utils import normalize_phone
 
 COUNT = 20
 
@@ -168,7 +169,10 @@ class Command(BaseCommand):
         users = []
         for i in range(COUNT):
             user, created = User.objects.get_or_create(
-                contact=f'998900000{i:03d}',
+                # Stored the same way `normalize_phone` canonicalises every other contact
+                # (country code stripped) — login normalizes the typed number the same way
+                # before the lookup, so the two have to agree or authenticate() never matches.
+                contact=normalize_phone(f'998900000{i:03d}'),
                 defaults={
                     'username': f'testuser{i + 1:02d}',
                     'role': User.UserRole.MODERATOR if i % 10 == 0 else User.UserRole.USER,

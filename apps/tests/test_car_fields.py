@@ -4,10 +4,13 @@ from datetime import timedelta
 
 from django.test import TestCase
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APITestCase
 
-from apps.models import Car
+from apps.models import Car, CarBrand, CarCategory
+from apps.models.cars import CarColor
 from apps.tests.factories import make_car, make_profile, make_rental, make_user
+from apps.utils import normalize_plate
 
 
 class CarFieldTests(TestCase):
@@ -85,3 +88,69 @@ class PlateVisibilityTests(APITestCase):
         res = self.client.get(self.url())
 
         self.assertNotIn('plate', res.data)
+
+
+class NormalizePlateTests(TestCase):
+    """Uzbekistan's post-2009 format: 2-digit region, letter, 3-digit serial, 2-letter suffix."""
+
+    def test_accepts_the_canonical_shape(self):
+        self.assertEqual(normalize_plate('01 A 123 BC'), '01 A 123 BC')
+
+    def test_normalises_loose_spacing_and_case(self):
+        self.assertEqual(normalize_plate('01a123bc'), '01 A 123 BC')
+
+    def test_rejects_a_plate_missing_the_suffix_letters(self):
+        with self.assertRaises(ValidationError):
+            normalize_plate('01 A 123')
+
+    def test_rejects_a_disallowed_letter(self):
+        # 'O' is skipped on real plates — it reads as a zero.
+        with self.assertRaises(ValidationError):
+            normalize_plate('01 O 123 BC')
+
+
+class CarWritePlateValidationTests(APITestCase):
+    """The write path (POST /cars) normalises and validates `plate`; the read model does not."""
+
+    URL = '/en/api/v1/cars'
+
+    def setUp(self):
+        self.host = make_user('998900000112')
+        make_profile(self.host)
+        self.client.force_authenticate(user=self.host)
+
+    def payload(self, **overrides):
+        brand = CarBrand.objects.first() or CarBrand.objects.create(name='Kia')
+        category = CarCategory.objects.first() or CarCategory.objects.create(name='Sedan')
+        colour = CarColor.objects.first() or CarColor.objects.create(name='Black')
+        payload = {
+            'model': 'Sportage',
+            'brand': str(brand.id),
+            'category': str(category.id),
+            'color': str(colour.id),
+            'year': '2021-01-01',
+            'deposit': 900,
+            'limit_km': 250,
+            'fuel_type': 'gas',
+            'transmission_type': 'automatic',
+            'daily_price': 90,
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_a_loosely_formatted_plate_is_stored_canonically(self):
+        res = self.client.post(self.URL, self.payload(plate='01a123bc'), format='json')
+
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(Car.objects.get(pk=res.data['id']).plate, '01 A 123 BC')
+
+    def test_a_malformed_plate_is_rejected(self):
+        res = self.client.post(self.URL, self.payload(plate='ABC123'), format='json')
+
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('plate', res.data)
+
+    def test_a_listing_without_a_plate_still_succeeds(self):
+        res = self.client.post(self.URL, self.payload(), format='json')
+
+        self.assertEqual(res.status_code, 201, res.data)

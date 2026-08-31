@@ -33,10 +33,10 @@ class CarModelViewSet(ModelViewSet):
     """
 
     # select_related covers the brand column the serializer reads; prefetch_related covers the
-    # two reverse relations it walks, which otherwise cost one query per car in the list.
+    # reverse relations it walks, which otherwise cost one query per car in the list.
     queryset = (
         Car.objects.select_related('brand', 'price')
-        .prefetch_related('features')
+        .prefetch_related('features', 'images')
         .annotate(rating=Avg('reviews__stars'))
     )
     filter_backends = [DjangoFilterBackend, SearchFilter]

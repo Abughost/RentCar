@@ -70,5 +70,5 @@ class CarListQueryBudgetTests(APITestCase):
         self.assertEqual(self.count_queries_for(10), self.count_queries_for(5))
 
     def test_listing_stays_within_a_flat_query_budget(self):
-        # cars page (brand + price joined via select_related) + prefetched features.
-        self.assertEqual(self.count_queries_for(10), 2)
+        # cars page (brand + price joined via select_related) + prefetched features + images.
+        self.assertEqual(self.count_queries_for(10), 3)
