@@ -1,6 +1,6 @@
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.validators import UnicodeUsernameValidator
-from django.db.models import CASCADE, BooleanField, DateField, OneToOneField, TextChoices
+from django.db.models import CASCADE, BooleanField, DateField, ImageField, OneToOneField, TextChoices
 from django.db.models.fields import CharField
 
 from apps.models.base import UUIDBaseModel
@@ -13,9 +13,15 @@ class User(AbstractUser, UUIDBaseModel):
         USER = 'user', 'User',
         MODERATOR = 'moderator', 'Moderator'
 
+    class AccountType(TextChoices):
+        CLIENT = 'client', 'Client'
+        OWNER = 'owner', 'Owner'
+
     role = CharField(max_length=15, choices=UserRole.choices, default=UserRole.USER)
+    account_type = CharField(max_length=10, choices=AccountType.choices, default=AccountType.CLIENT)
     contact = CharField(max_length=255, unique=True)
     is_registered = BooleanField(default=False, editable=False)
+    photo = ImageField(upload_to='avatars/', null=True, blank=True)
 
     username = CharField(
         max_length=150,

@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.models import Extra, Rental, UserProfile
-from apps.permissions import IsRegisteredUser
+from apps.permissions import IsClientAccount, IsRegisteredUser
 from apps.pricing import quote_rental
 from apps.serializers import HostRentalSerializer, RentalQuoteSerializer, RentModelSerializer
 
@@ -46,7 +46,7 @@ class RentCarListCreateApiView(OwnRentalsMixin, ListCreateAPIView):
     """The customer's live bookings. Cancelled ones drop out — they belong in the history."""
 
     serializer_class = RentModelSerializer
-    permission_classes = [IsRegisteredUser]
+    permission_classes = [IsClientAccount, IsRegisteredUser]
 
     def get_queryset(self):
         return super().get_queryset().exclude(status=Rental.Status.CANCELLED)

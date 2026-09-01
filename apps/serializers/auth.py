@@ -16,9 +16,9 @@ from apps.utils import check_contact, normalize_contact
 
 
 class SendCodeSerializer(Serializer):
-    """Step 1 of sign-up: username, e-mail and password.
+    """Step 1 of sign-up: username, e-mail, password, and account type.
 
-    Nothing is written to the database here — the three fields are parked in Redis alongside a
+    Nothing is written to the database here — the fields are parked in Redis alongside a
     one-time code, and `VerifyCodeSerializer` is what turns them into a `User`. That way an
     abandoned sign-up leaves no half-made account behind, and it expires by itself.
     """
@@ -26,6 +26,7 @@ class SendCodeSerializer(Serializer):
     username = CharField(max_length=150, help_text='The handle this customer will sign in with')
     email = EmailField(help_text='Where the verification code is sent')
     password = PasswordField(max_length=128)
+    account_type = CharField(max_length=10, default='client', required=False)
 
     def validate_username(self, username):
         username = username.strip()
@@ -40,17 +41,18 @@ class SendCodeSerializer(Serializer):
         return email
 
     def validate_password(self, password):
-        # Run Django's configured validators now rather than at verify time: a customer who
-        # picks a weak password should hear about it before waiting on a code.
         try:
             validate_password(password)
         except DjangoValidationError as exc:
             raise ValidationError(list(exc.messages))
         return password
 
+    def validate_account_type(self, value):
+        if value not in ('client', 'owner'):
+            raise ValidationError('account_type must be "client" or "owner".')
+        return value
+
     def validate(self, attrs):
-        # `find_contact_type`'s shape, built straight from the e-mail — sign-up no longer
-        # accepts a bare phone number, so the type is never anything else.
         attrs['contact'] = {'type': 'email', 'value': attrs['email']}
         return attrs
 
@@ -72,7 +74,6 @@ class VerifyCodeSerializer(Serializer):
     def validate(self, attrs: dict[str, Any]) -> dict[Any, Any]:
         contact = {'type': 'email', 'value': attrs['email']}
 
-        # Raises with the attempts left, or the seconds left on a lockout, when it does not.
         _, data = check_contact(contact, attrs['code'])
 
         user, created = User.objects.get_or_create(
@@ -80,6 +81,7 @@ class VerifyCodeSerializer(Serializer):
             defaults={
                 'username': data.get('username'),
                 'password': make_password(data['password']),
+                'account_type': data.get('account_type', 'client'),
             },
         )
 
@@ -130,11 +132,10 @@ class LoginSerializer(Serializer):
 
 def issue_token(user, token_class=RefreshToken):
     token = token_class.for_user(user)
-    # Carried in the access token so a client can route to the admin area without an extra
-    # round trip. Server-side authorisation still reads the database, never these claims.
     token['role'] = user.role
     token['is_staff'] = user.is_staff
     token['is_superuser'] = user.is_superuser
+    token['account_type'] = user.account_type
     return token
 
 

@@ -83,6 +83,28 @@ class IsRegisteredUser(BasePermission):
         raise PermissionDenied('You need to register first to rent the car')
 
 
+class IsOwnerAccount(BasePermission):
+    message = 'Only owner accounts can manage car listings.'
+
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS:
+            return True
+        user = request.user
+        if not (user and user.is_authenticated):
+            return False
+        return is_staff_member(user) or user.account_type == 'owner'
+
+
+class IsClientAccount(BasePermission):
+    message = 'Only client accounts can rent cars.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not (user and user.is_authenticated):
+            return False
+        return is_staff_member(user) or user.account_type == 'client'
+
+
 class IsGetOrLocked(BaseAuthentication):
 
     def __init__(self):

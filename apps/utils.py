@@ -111,6 +111,7 @@ def send_code(data, expired_time=None):
         'type': data['type'],
         'username': data.get('username'),
         'password': data['password'],
+        'account_type': data.get('account_type', 'client'),
     }, expired_time)
 
     cache.set(get_resend_key(contact), 1, settings.OTP_RESEND_TIMEOUT)

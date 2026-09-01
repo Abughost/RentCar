@@ -11,11 +11,11 @@ from apps.views.rentals import (
     RentCarListCreateApiView, RentCarRetrieveDestroyAPIView,
 )
 from apps.views.stations import ExtraListAPIView, StationListAPIView
-from apps.views.user import UserProfileCreateAPIView
+from apps.views.user import UserDeleteAPIView, UserProfileCreateAPIView, UserUpdateAPIView
 
 __all__ = ['HealthAPIView',
            'SendCodeAPIView', 'VerifyCodeAPIView', 'LoginAPIView', 'CheckUserLogin',
-           'UserProfileCreateAPIView',
+           'UserProfileCreateAPIView', 'UserUpdateAPIView', 'UserDeleteAPIView',
            'CarModelViewSet', 'CarBrandListCreateAPIView', 'CarBrandUpdateDestroyAPIView',
            'CarTypeListCreateAPIView', 'CarCategoryRetrieveUpdateDestroyAPIView', 'CarColorListCreateAPIView',
            'Conflict', 'OwnRentalsMixin', 'RentCarListCreateApiView', 'RentCarRetrieveDestroyAPIView',

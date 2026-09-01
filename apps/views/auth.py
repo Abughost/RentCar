@@ -26,7 +26,12 @@ class SendCodeAPIView(APIView):
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        payload = {**data['contact'], 'username': data['username'], 'password': data['password']}
+        payload = {
+            **data['contact'],
+            'username': data['username'],
+            'password': data['password'],
+            'account_type': data.get('account_type', 'client'),
+        }
 
         sent, _ttl = send_code(payload)
         if sent:
@@ -103,5 +108,5 @@ class CheckUserLogin(APIView):
     def get(self, request):
         user = request.user
         if user.is_authenticated:
-            return Response({'is_authenticated': True, 'user': UserModelSerializer(user).data})
+            return Response({'is_authenticated': True, 'user': UserModelSerializer(user, context={'request': request}).data})
         return Response({'is_authenticated': False, 'user': None})

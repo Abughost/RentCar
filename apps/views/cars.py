@@ -13,7 +13,7 @@ from apps.geo import bounding_box, haversine_km, parse_near
 from apps.models import Car, CarBrand, CarCategory
 from apps.models.cars import CarColor
 from apps.paginations import CustomCursorPagination
-from apps.permissions import IsAdminOrReadOnly, IsOwnerOrStaffOrReadOnly, IsRegisteredOrReadOnly
+from apps.permissions import IsAdminOrReadOnly, IsOwnerAccount, IsOwnerOrStaffOrReadOnly, IsRegisteredOrReadOnly
 from apps.serializers import (
     CarBrandModelSerializer, CarCategoryModelSerializer, CarColorModelSerializer, CarDetailModelSerializer,
     CarModelSerializer, CarWriteSerializer,
@@ -44,7 +44,7 @@ class CarModelViewSet(ModelViewSet):
     # `brand_name` is not a field — the FK is `brand`, so the path has to be `brand__name`.
     # As written it raised FieldError and answered 500 for every ?search= request.
     search_fields = 'brand__name', 'model'
-    permission_classes = [IsRegisteredOrReadOnly, IsOwnerOrStaffOrReadOnly]
+    permission_classes = [IsRegisteredOrReadOnly, IsOwnerAccount, IsOwnerOrStaffOrReadOnly]
     pagination_class = CustomCursorPagination
 
     DEFAULT_RADIUS_KM = 2.0

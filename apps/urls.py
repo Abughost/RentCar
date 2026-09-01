@@ -7,7 +7,8 @@ from apps.views import (
     CarColorListCreateAPIView, CarModelViewSet, CarTypeListCreateAPIView, CheckUserLogin, ExtraListAPIView,
     HealthAPIView, HostRentalListAPIView, LoginAPIView, NewsModelViewSet, RentalQuoteAPIView, RentCarHistoryListAPIView,
     RentCarListCreateApiView, RentCarRetrieveDestroyAPIView, SendCodeAPIView, StationListAPIView,
-    ThreadListCreateAPIView, ThreadMessageListCreateAPIView, UserProfileCreateAPIView, VerifyCodeAPIView,
+    ThreadListCreateAPIView, ThreadMessageListCreateAPIView, UserDeleteAPIView, UserProfileCreateAPIView,
+    UserUpdateAPIView, VerifyCodeAPIView,
 )
 
 router = DefaultRouter(trailing_slash=False)
@@ -25,6 +26,8 @@ urlpatterns = [
     path('auth/login', LoginAPIView.as_view(), name='login'),
     path('auth/user/status', CheckUserLogin.as_view(), name='checking'),
     path('auth/register', UserProfileCreateAPIView.as_view(), name='user_profile'),
+    path('auth/user/update', UserUpdateAPIView.as_view(), name='user_update'),
+    path('auth/user/delete', UserDeleteAPIView.as_view(), name='user_delete'),
     path('user/rentals', RentCarListCreateApiView.as_view(), name='rent_car'),
     path('user/rentals/<uuid:pk>', RentCarRetrieveDestroyAPIView.as_view(), name='rent_user_cars'),
     path('cars/brand', CarBrandListCreateAPIView.as_view(), name='car_detail'),
